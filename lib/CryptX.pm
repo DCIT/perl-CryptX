@@ -94,6 +94,18 @@ CryptX is the distribution entry point. In normal code, load one of the concrete
  my $bob = Crypt::PK::X25519->new->generate_key;
  my $shared_secret = $alice->shared_secret($bob);
 
+ ## post-quantum signatures (FIPS 204)
+ use Crypt::PQ::MLDSA;
+ my $signer_pq = Crypt::PQ::MLDSA->new;
+ $signer_pq->generate_key('ML-DSA-65');
+ my $sig_pq = $signer_pq->sign_message('hello world');
+
+ ## post-quantum key encapsulation (FIPS 203)
+ use Crypt::PQ::MLKEM;
+ my $kem = Crypt::PQ::MLKEM->new;
+ $kem->generate_key('ML-KEM-768');
+ my ($ciphertext_pq, $shared_secret_pq) = $kem->encapsulate;
+
 =head1 DESCRIPTION
 
 Perl cryptographic modules built on the bundled L<LibTomCrypt|https://github.com/libtom/libtomcrypt> library.
@@ -276,6 +288,50 @@ preferred. Prefer OAEP for encryption and PSS for signatures.
 
 =back
 
+=head3 Post-Quantum Cryptography
+
+NIST-standardised post-quantum primitives. Use these to add quantum
+resistance to long-lived secrets and signatures, typically alongside (not
+instead of) a classical algorithm in a hybrid construction.
+
+=over
+
+=item * B<ML-KEM> (L<Crypt::PQ::MLKEM>) - Module-Lattice Key Encapsulation,
+FIPS 203 (formerly CRYSTALS-Kyber). A post-quantum alternative to ECDH for
+key establishment. One side calls C<encapsulate>, the other calls
+C<decapsulate>. Pass C<ML-KEM-512>, C<ML-KEM-768> or C<ML-KEM-1024>
+to C<generate_key>. All three produce a 32-byte shared secret.
+Usually deployed in a hybrid with a classical exchange such as
+X25519; the combiner is defined by your protocol, not by CryptX. JWK
+export/import follows draft-ietf-jose-pqc-kem.
+
+=item * B<ML-DSA> (L<Crypt::PQ::MLDSA>) - Module-Lattice Digital Signature
+Algorithm, FIPS 204 (formerly CRYSTALS-Dilithium). Pass C<ML-DSA-44>,
+C<ML-DSA-65>, C<ML-DSA-87> or the corresponding SHA-512 pre-hash variant
+(HashML-DSA) to C<generate_key>. All six support chunked messages through
+C<init_mu>. Sign or verify the resulting 64-byte message representative with
+C<sign_mu> or C<verify_mu>. HashML-DSA also accepts a raw SHA-512 digest
+through C<sign_hash> and C<verify_hash>. Signatures are a few kilobytes.
+JWK import and export support the three pure variants defined by RFC 9964.
+Use DER or PEM to exchange HashML-DSA keys with their algorithm identifier.
+
+=item * B<SLH-DSA> (L<Crypt::PQ::SLHDSA>) - Stateless Hash-Based Digital
+Signature Algorithm, FIPS 205 (formerly SPHINCS+). Hash-based, which makes
+its security assumptions different from (and more conservative than)
+ML-DSA. Twelve "pure" parameter sets along three axes - hash family
+(SHA-2 or SHAKE), security level (128/192/256-bit), and tradeoff (C<s> =
+small signature, slow signing; C<f> = fast signing, larger signatures) -
+plus twelve pre-hash variants (HashSLH-DSA). Pure signing takes the whole
+message in one scalar. HashSLH-DSA accepts a digest computed in chunks
+with C<init_prehash> or supplied directly to C<sign_hash> and C<verify_hash>.
+Signatures range from 8 KB (C<128s>) to
+50 KB (C<256f>); key generation and signing for the C<s> variants can be
+slow. Prefer ML-DSA unless you specifically need hash-based assumptions.
+JWK export/import follows draft-ietf-cose-sphincs-plus, which so far registers
+an C<alg> for only two parameter sets.
+
+=back
+
 =head3 Key Derivation / Password hashing
 
 =over
@@ -369,6 +425,10 @@ L<Crypt::Mac::OMAC>, L<Crypt::Mac::Pelican>, L<Crypt::Mac::PMAC>, L<Crypt::Mac::
 =item * Public-key cryptography
 
 L<Crypt::PK::RSA>, L<Crypt::PK::DSA>, L<Crypt::PK::ECC>, L<Crypt::PK::DH>, L<Crypt::PK::Ed25519>, L<Crypt::PK::X25519>, L<Crypt::PK::Ed448>, L<Crypt::PK::X448>
+
+=item * Post-quantum cryptography
+
+L<Crypt::PQ::MLKEM> (FIPS 203), L<Crypt::PQ::MLDSA> (FIPS 204), L<Crypt::PQ::SLHDSA> (FIPS 205)
 
 =item * Cryptographically secure random number generators
 
