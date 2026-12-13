@@ -11,8 +11,10 @@
  * such that this header is used instead.
  * Use `make c99` to convert back.
  *
+ * Please adapt the following definitions to your needs!
  */
 
+/* stdbool.h replacement types */
 typedef enum { MP_NO, MP_YES } mp_bool;
 
 #if defined(__INT64_TYPE__) && defined(__UINT64_TYPE__)
