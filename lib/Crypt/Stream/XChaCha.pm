@@ -2,7 +2,7 @@ package Crypt::Stream::XChaCha;
 
 use strict;
 use warnings;
-our $VERSION = '0.091_002';
+our $VERSION = '0.091_003';
 
 use CryptX;
 
