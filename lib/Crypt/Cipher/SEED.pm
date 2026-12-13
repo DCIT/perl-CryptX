@@ -4,7 +4,7 @@ package Crypt::Cipher::SEED;
 
 use strict;
 use warnings;
-our $VERSION = '0.091';
+our $VERSION = '0.091_001';
 
 use base qw(Crypt::Cipher);
 
