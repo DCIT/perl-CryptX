@@ -32,7 +32,7 @@ static LTC_INLINE int s_char_to_int(unsigned char x)
 
 #define DECODE_V(y, max) do {\
    if (x + 2 > declen) return CRYPT_INVALID_PACKET; \
-   y  = s_char_to_int(buf[x])*10 + s_char_to_int(buf[x+1]); \
+   y = s_char_to_int(buf[x])*10 + s_char_to_int(buf[x+1]); \
    if (y >= max) return CRYPT_INVALID_PACKET;           \
    x += 2; \
 } while(0)
@@ -88,14 +88,14 @@ int der_decode_generalizedtime(const unsigned char *in, unsigned long *inlen,
    }
 
    /* possible encodings are
-YYYYMMDDhhmmssZ
-YYYYMMDDhhmmss+hh'mm'
-YYYYMMDDhhmmss-hh'mm'
-YYYYMMDDhhmmss.fsZ
-YYYYMMDDhhmmss.fs+hh'mm'
-YYYYMMDDhhmmss.fs-hh'mm'
+      YYYYMMDDhhmmssZ
+      YYYYMMDDhhmmss+hh'mm'
+      YYYYMMDDhhmmss-hh'mm'
+      YYYYMMDDhhmmss.fsZ
+      YYYYMMDDhhmmss.fs+hh'mm'
+      YYYYMMDDhhmmss.fs-hh'mm'
 
-    So let's do a trivial decode upto [including] ss
+      So let's do a trivial decode upto [including] ss
    */
 
     x = 0;

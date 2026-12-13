@@ -1,4 +1,6 @@
-OBJS=ltc/ciphers/aes/aes.o ltc/ciphers/aes/aes_desc.o ltc/ciphers/aes/aesni.o ltc/ciphers/anubis.o \
+OBJS=ltc/boxes/ltc_cryptobox_create.o ltc/boxes/ltc_cryptobox_open.o ltc/boxes/ltc_sealedbox_create.o \
+ltc/boxes/ltc_sealedbox_open.o ltc/boxes/ltc_secretbox_create.o ltc/boxes/ltc_secretbox_open.o \
+ltc/ciphers/aes/aes.o ltc/ciphers/aes/aes_desc.o ltc/ciphers/aes/aesni.o ltc/ciphers/anubis.o \
 ltc/ciphers/aria.o ltc/ciphers/blowfish.o ltc/ciphers/camellia.o ltc/ciphers/cast5.o \
 ltc/ciphers/des.o ltc/ciphers/idea.o ltc/ciphers/kasumi.o ltc/ciphers/khazad.o ltc/ciphers/kseed.o \
 ltc/ciphers/multi2.o ltc/ciphers/noekeon.o ltc/ciphers/rc2.o ltc/ciphers/rc5.o ltc/ciphers/rc6.o \

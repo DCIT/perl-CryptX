@@ -8,6 +8,13 @@
 #ifndef XMALLOC
 #define XMALLOC  malloc
 #endif
+/* glibc and MSVC CRT is known to handle malloc(0) with returning a valid pointer,
+ * so we don't have to use the special wrapper macro there.
+ * Still you could pre-define it yourself if you want to.
+ */
+#if (defined(__GLIBC__) || defined(_MSC_VER)) && !defined(XMALLOC0)
+#define XMALLOC0 XMALLOC
+#endif
 #ifndef XREALLOC
 #define XREALLOC realloc
 #endif
@@ -44,6 +51,9 @@
 #endif
 #ifndef XSTRNCPY
 #define XSTRNCPY strncpy
+#endif
+#ifndef XSTRSTR
+#define XSTRSTR  strstr
 #endif
 
 #ifndef XCLOCK
@@ -652,6 +662,13 @@
    #define LTC_PBES
 #else
    #undef LTC_PKCS_8
+#endif
+
+#if defined(LTC_PBES)
+   #ifndef LTC_PBES_MAX_ITERATIONS
+      /* Max KDF iterations accepted when importing an encrypted PKCS#8 object (PBES1/PBES2); attacker-controlled. */
+      #define LTC_PBES_MAX_ITERATIONS 20000000
+   #endif
 #endif
 
 #if defined(LTC_CLEAN_STACK)

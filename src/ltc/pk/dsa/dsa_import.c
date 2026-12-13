@@ -22,7 +22,7 @@ static int s_dsa_import_pkcs1(const unsigned char *in, unsigned long inlen, dsa_
                           LTC_ASN1_INTEGER,      1UL, key->y,
                           LTC_ASN1_INTEGER,      1UL, key->x,
                           LTC_ASN1_EOL,          0UL, NULL)) == CRYPT_OK) {
-
+       if (zero != 0) return CRYPT_INVALID_PACKET;
        key->type = PK_PRIVATE;
    }
    return err;
@@ -74,7 +74,7 @@ static int s_dsa_import_spki(const unsigned char *in, unsigned long inlen, dsa_k
    }
 
    err = x509_decode_subject_public_key_info(in, inlen,
-                                             LTC_OID_DSA,       tmpbuf, &tmpbuf_len,
+                                             LTC_OID_DSA,       tmpbuf, &tmpbuf_len, 0,
                                              LTC_ASN1_SEQUENCE, params, &len);
    if (err != CRYPT_OK) {
       goto LBL_ERR;

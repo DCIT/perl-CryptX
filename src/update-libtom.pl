@@ -35,7 +35,6 @@ warn "gonna remove unwanted..\n";
 system 'rm', '-rf', "$FindBin::Bin/ltc/encauth/ocb/";
 system 'rm', '-rf', "$FindBin::Bin/ltc/modes/f8/";
 system 'rm', '-rf', "$FindBin::Bin/ltc/modes/lrw/";
-#system 'rm', '-rf', "$FindBin::Bin/ltc/modes/xts/";
 system 'rm', '-rf', "$FindBin::Bin/ltc/pk/katja/";
 system 'rm', '-rf', "$FindBin::Bin/ltc/math/gmp_desc.c";
 # ltm
@@ -45,12 +44,9 @@ system 'rm', '-rf', "$FindBin::Bin/ltm/mp_set_double.c";
 find({ wanted=>sub { unlink $_ if -f $_ && $_ =~ /test\.c$/ && $_ !~ /sha3_test.c$/ }, no_chdir=>1 }, "$FindBin::Bin/ltc");
 find({ wanted=>sub { unlink $_ if -f $_ && $_ =~ /\.o$/ }, no_chdir=>1 }, "$FindBin::Bin/ltm", "$FindBin::Bin/ltc");
 
-# hacks
+### hacks
 system 'cp', 'src/patched_tommath_c89.h', 'src/ltm/tommath_c89.h';
 system 'cp', 'src/patched_s_mp_rand_platform.c', 'src/ltm/s_mp_rand_platform.c';
-system 'sed', '-i', 's,SIZE_MAX,0xFFFFFFFF,', 'src/ltc/math/ltm_desc.c';
-system 'sed', '-i', 's, bool res;, mp_bool res;,', 'src/ltc/math/ltm_desc.c';
-system 'sed', '-i', 's,#include <stdbool.h>,/*#include <stdbool.h>*/,', 'src/ltc/math/ltm_desc.c';
 
 #fix modes
 warn "gonna chmod..\n";

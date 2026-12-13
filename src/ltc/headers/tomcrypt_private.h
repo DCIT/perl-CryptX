@@ -15,15 +15,6 @@
 
 #define LTC_PAD_MASK       (0xF000U)
 
-/* only real 64bit, not ILP32 */
-#if defined(ENDIAN_64BITWORD) && !defined(ENDIAN_64BITWORD_ILP32)
-   #define CONSTPTR(n) CONST64(n)
-#else
-   #define CONSTPTR(n) n ## uL
-#endif
-
-LTC_STATIC_ASSERT(correct_CONSTPTR_size, sizeof(CONSTPTR(1)) == sizeof(void*))
-
 /* Poor-man's `uintptr_t` since we can't use stdint.h
  * c.f. https://github.com/DCIT/perl-CryptX/issues/95#issuecomment-1745280962 */
 typedef size_t ltc_uintptr;
@@ -33,9 +24,18 @@ LTC_STATIC_ASSERT(correct_ltc_uintptr_size, sizeof(ltc_uintptr) == sizeof(void*)
 /* Aligns a `unsigned char` buffer `buf` to `n` bytes and returns that aligned address.
  * Make sure that the buffer that is passed is huge enough.
  */
-#define LTC_ALIGN_BUF(buf, align) ((void*)((ltc_uintptr)&((unsigned char*)(buf))[(align) - 1] & (~(CONSTPTR(align) - CONSTPTR(1)))))
+#define LTC_ALIGN_BUF(buf, align) ((void*)((ltc_uintptr)&((unsigned char*)(buf))[(align) - 1] & ~((ltc_uintptr)(align) - (ltc_uintptr)1)))
 
 #define LTC_OID_MAX_STRLEN 256
+
+#if defined(LTC_XSALSA20) && defined(LTC_POLY1305) && defined(LTC_CURVE25519) && defined(LTC_BLAKE2B)
+#define LTC_SECRETBOX_NONCELEN 24uL
+#define LTC_SECRETBOX_KEYLEN   32uL
+#define LTC_BOX_KEYLEN         32uL
+#define LTC_SECRETBOX_TAGLEN   16uL
+#define LTC_SEALBOX_PREAMBLE   32uL
+#define LTC_SEALBOX_OVERHEAD   (LTC_SEALBOX_PREAMBLE + LTC_SECRETBOX_TAGLEN)
+#endif
 
 /* `NULL` as defined by the standard is not guaranteed to be of a pointer
  * type. In order to make sure that in vararg API's a pointer type is used,
@@ -130,6 +130,11 @@ static LTC_INLINE void LTC_FAST_MASK(void *dst, const void *src, LTC_FAST_TYPE m
    } while (0)
 #endif /* if !defined(LTC_NO_INLINE) */
 #endif /* #if defined(LTC_FAST) */
+
+/* We use this internally in cases where a len of 0 could theroretically be passed */
+#ifndef XMALLOC0
+#define XMALLOC0(len) XMALLOC((len) ? (len) : 1)
+#endif
 
 /*
  * Internal Enums
@@ -854,7 +859,7 @@ int ec448_verify_internal(int *stat, unsigned char *m, unsigned long long *mlen,
 int ec448_prehash_internal(unsigned char *out, const unsigned char *msg, unsigned long long msglen);
 int ec448_crypto_ctx(unsigned char *out, unsigned long *outlen, unsigned char flag,
                    const unsigned char *ctx, unsigned long ctxlen);
-int ec448_scalarmult_internal(unsigned char *out, const unsigned char *scalar, const unsigned char *point);
+void ec448_scalarmult_internal(unsigned char *out, const unsigned char *scalar, const unsigned char *point);
 int ec448_scalarmult_base_internal(unsigned char *out, const unsigned char *scalar);
 int ed448_import_pkcs8_asn1(ltc_asn1_list *alg_id, ltc_asn1_list *priv_key,
                             curve448_key *key);
@@ -951,7 +956,7 @@ int x509_encode_subject_public_key_info(unsigned char *out, unsigned long *outle
         ltc_asn1_type parameters_type, ltc_asn1_list* parameters, unsigned long parameters_len);
 
 int x509_decode_subject_public_key_info(const unsigned char *in, unsigned long inlen,
-        enum ltc_oid_id algorithm, void *public_key, unsigned long *public_key_len,
+        enum ltc_oid_id algorithm, void *public_key, unsigned long *public_key_len, unsigned long public_key_len_should,
         ltc_asn1_type parameters_type, ltc_asn1_list* parameters, unsigned long *parameters_len);
 
 int x509_get_pka(const ltc_asn1_list *pub, enum ltc_pka_id *pka);
@@ -968,6 +973,8 @@ int ltc_pkcs_1_mgf1(int                  hash_idx,
                     const unsigned char *seed, unsigned long seedlen,
                           unsigned char *mask, unsigned long masklen);
 
+/* OAEP/PSS padding requires the RSA parameter helpers */
+#ifdef LTC_MRSA
 int ltc_pkcs_1_pss_encode_mgf1(const unsigned char *msghash,       unsigned long  msghashlen,
                              ltc_rsa_op_parameters *params,
                                      unsigned long  modulus_bitlen,
@@ -985,6 +992,7 @@ int ltc_pkcs_1_oaep_decode(const unsigned char *msg,    unsigned long msglen,
                                  unsigned long  modulus_bitlen,
                                  unsigned char *out,    unsigned long *outlen,
                                  int           *res);
+#endif /* LTC_MRSA */
 
 int ltc_pkcs_1_v1_5_encode(const unsigned char *msg,
                                  unsigned long  msglen,

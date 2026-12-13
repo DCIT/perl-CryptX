@@ -124,10 +124,7 @@ static mp_err s_read_urandom(void *p, size_t n)
 }
 #endif
 
-/*
- * XXX-PATCHED-VERSION-XXX
- */
-mp_err s_mp_rand_platform(void *p, size_t n)
+mp_err s_mp_rand_platform(void *p, size_t n) /* PATCHED-VERSION */
 {
    mp_err err = MP_ERR;
 #ifdef S_READ_ARC4RANDOM_C
