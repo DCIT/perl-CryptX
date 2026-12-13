@@ -4,7 +4,7 @@ package Crypt::Mode::ECB;
 
 use strict;
 use warnings;
-our $VERSION = '0.091_001';
+our $VERSION = '0.091_002';
 
 use Crypt::Cipher;
 
