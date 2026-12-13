@@ -42,38 +42,23 @@ generate_key(Crypt::PK::RSA self, int key_size=256, long key_e=65537)
     }
 
 void
-_import(Crypt::PK::RSA self, SV * key_data)
+_import_der(Crypt::PK::RSA self, SV * key_data, SV * passwd)
     PPCODE:
     {
         int rv;
-        unsigned char *data=NULL;
-        STRLEN data_len=0;
-
-        data = (unsigned char *)SvPVbyte(key_data, data_len);
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
-        rv = rsa_import(data, (unsigned long)data_len, &self->key);
-        if (rv != CRYPT_OK) croak("FATAL: rsa_import failed: %s", error_to_string(rv));
-        XPUSHs(ST(0)); /* return self */
-    }
-
-void
-_import_pkcs8(Crypt::PK::RSA self, SV * key_data, SV * passwd)
-    PPCODE:
-    {
-        int rv;
-        unsigned char *data = NULL;
-        STRLEN data_len = 0;
+        unsigned char *data;
+        STRLEN data_len;
+        rsa_key key = {0};
         password_ctx pw_ctx = { cryptx_internal_password_cb_getpw, cryptx_internal_password_cb_free, passwd };
 
         data = (unsigned char *)SvPVbyte(key_data, data_len);
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
-        if (SvOK(passwd)) {
-          rv = rsa_import_pkcs8(data, (unsigned long)data_len, &pw_ctx, &self->key);
+        /* rsa_import handles PKCS #1, SubjectPublicKeyInfo and X.509 certificates. */
+        rv = rsa_import(data, (unsigned long)data_len, &key);
+        if (rv != CRYPT_OK) {
+          rv = rsa_import_pkcs8(data, (unsigned long)data_len, SvOK(passwd) ? &pw_ctx : NULL, &key);
         }
-        else {
-          rv = rsa_import_pkcs8(data, (unsigned long)data_len, NULL, &self->key);
-        }
-        if (rv != CRYPT_OK) croak("FATAL: rsa_import_pkcs8 failed: %s", error_to_string(rv));
+        if (rv != CRYPT_OK) croak("FATAL: invalid or unsupported RSA key format");
+        cryptx_rsa_install_key(aTHX_ self, &key);
         XPUSHs(ST(0)); /* return self */
     }
 
@@ -88,7 +73,6 @@ _import_pem(Crypt::PK::RSA self, SV * key_data, SV * passwd)
         ltc_pka_key key_from_pem;
 
         data = (unsigned char *)SvPVbyte(key_data, data_len);
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
         if (SvOK(passwd)) {
           rv = pem_decode_pkcs(data, (unsigned long)data_len, &key_from_pem, &pw_ctx);
         }
@@ -100,7 +84,7 @@ _import_pem(Crypt::PK::RSA self, SV * key_data, SV * passwd)
           pka_key_free(&key_from_pem);
           croak("FATAL: pem_decode_pkcs decoded non-RSA key");
         }
-        self->key = key_from_pem.u.rsa;
+        cryptx_rsa_install_key(aTHX_ self, &key_from_pem.u.rsa);
         XPUSHs(ST(0)); /* return self */
     }
 
@@ -116,7 +100,6 @@ _import_openssh(Crypt::PK::RSA self, SV * key_data, SV * passwd)
         ltc_pka_key key_from_pem;
 
         data = (unsigned char *)SvPVbyte(key_data, data_len);
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
         if (SvOK(passwd)) {
           rv = pem_decode_openssh(data, (unsigned long)data_len, &key_from_pem, &pw_ctx);
         }
@@ -128,22 +111,7 @@ _import_openssh(Crypt::PK::RSA self, SV * key_data, SV * passwd)
           pka_key_free(&key_from_pem);
           croak("FATAL: pem_decode_openssh decoded non-RSA key");
         }
-        self->key = key_from_pem.u.rsa;
-        XPUSHs(ST(0)); /* return self */
-    }
-
-void
-_import_x509(Crypt::PK::RSA self, SV * key_data)
-    PPCODE:
-    {
-        int rv;
-        unsigned char *data=NULL;
-        STRLEN data_len=0;
-
-        data = (unsigned char *)SvPVbyte(key_data, data_len);
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
-        rv = rsa_import_x509(data, (unsigned long)data_len, &self->key);
-        if (rv != CRYPT_OK) croak("FATAL: rsa_import_x509 failed: %s", error_to_string(rv));
+        cryptx_rsa_install_key(aTHX_ self, &key_from_pem.u.rsa);
         XPUSHs(ST(0)); /* return self */
     }
 
@@ -152,51 +120,43 @@ _import_hex(Crypt::PK::RSA self, char *N, char *e, char *d=NULL, char *p=NULL, c
     PPCODE:
     {
         int rv;
-        unsigned char Nbin[1024], ebin[128], dbin[1024], pbin[512], qbin[512], dPbin[512], dQbin[512], qPbin[512];
-        unsigned long Nlen=sizeof(Nbin), elen=sizeof(ebin), dlen=sizeof(dbin), plen=sizeof(pbin),
-                      qlen=sizeof(qbin), dPlen=sizeof(dPbin), dQlen=sizeof(dQbin), qPlen=sizeof(qPbin);
+        rsa_key key = {0};
+        unsigned char Nbin[1024], ebin[CRYPTX_RSA_MAX_EXPONENT_BYTES], dbin[1024];
+        unsigned char pbin[512], qbin[512], dPbin[512], dQbin[512], qPbin[512];
+        unsigned long Nlen, elen, dlen = 0, plen = 0, qlen = 0, dPlen = 0, dQlen = 0, qPlen = 0;
+        int has_factors = p && *p && q && *q;
+        int has_crt = dP && *dP && dQ && *dQ && qP && *qP;
 
-        rv = radix_to_bin(N,  16,  Nbin,  &Nlen);
-        if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(N) failed: %s", error_to_string(rv));
-        rv = radix_to_bin(e,  16,  ebin,  &elen);
-        if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(e) failed: %s", error_to_string(rv));
-        if (self->key.type != -1) { rsa_free(&self->key); self->key.type = -1; }
-
-        if (d && strlen(d) > 0) {
-          /* private */
-          rv = radix_to_bin(d,  16,  dbin,  &dlen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(d) failed: %s", error_to_string(rv));
-          rv = rsa_set_key(Nbin, Nlen, ebin, elen, dbin, dlen, &self->key);
-          if (rv != CRYPT_OK) croak("FATAL: rsa_set_key failed: %s", error_to_string(rv));
+        Nlen = cryptx_rsa_hex_to_bin(aTHX_ "N", N, Nbin, sizeof(Nbin));
+        elen = cryptx_rsa_hex_to_bin(aTHX_ "e", e, ebin, sizeof(ebin));
+        if (d && *d) dlen = cryptx_rsa_hex_to_bin(aTHX_ "d", d, dbin, sizeof(dbin));
+        if (has_factors) {
+          plen = cryptx_rsa_hex_to_bin(aTHX_ "p", p, pbin, sizeof(pbin));
+          qlen = cryptx_rsa_hex_to_bin(aTHX_ "q", q, qbin, sizeof(qbin));
         }
-        else {
-          /* public */
-          rv = rsa_set_key(Nbin, Nlen, ebin, elen, NULL, 0, &self->key);
-          if (rv != CRYPT_OK) croak("FATAL: rsa_set_key failed: %s", error_to_string(rv));
+        if (has_crt) {
+          dPlen = cryptx_rsa_hex_to_bin(aTHX_ "dP", dP, dPbin, sizeof(dPbin));
+          dQlen = cryptx_rsa_hex_to_bin(aTHX_ "dQ", dQ, dQbin, sizeof(dQbin));
+          qPlen = cryptx_rsa_hex_to_bin(aTHX_ "qP", qP, qPbin, sizeof(qPbin));
         }
 
-        if (p && strlen(p) > 0 && q && strlen(q) > 0) {
-          /* private only */
-          rv = radix_to_bin(p,  16,  pbin,  &plen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(p) failed: %s", error_to_string(rv));
-          rv = radix_to_bin(q,  16,  qbin,  &qlen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(q) failed: %s", error_to_string(rv));
-          rv = rsa_set_factors(pbin, plen, qbin, qlen, &self->key);
-          if (rv != CRYPT_OK) croak("FATAL: rsa_set_factors failed: %s", error_to_string(rv));
+        rv = rsa_set_key(Nbin, Nlen, ebin, elen, dbin, dlen, &key);
+        if (rv != CRYPT_OK) croak("FATAL: rsa_set_key failed: %s", error_to_string(rv));
+        if (has_factors) {
+          rv = rsa_set_factors(pbin, plen, qbin, qlen, &key);
+          if (rv != CRYPT_OK) {
+            rsa_free(&key);
+            croak("FATAL: rsa_set_factors failed: %s", error_to_string(rv));
+          }
         }
-
-        if (dP && strlen(dP) > 0 && dQ && strlen(dQ) > 0 && qP && strlen(qP) > 0) {
-          /* private only */
-          rv = radix_to_bin(dP, 16, dPbin, &dPlen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(dP) failed: %s", error_to_string(rv));
-          rv = radix_to_bin(dQ, 16, dQbin, &dQlen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(dQ) failed: %s", error_to_string(rv));
-          rv = radix_to_bin(qP, 16, qPbin, &qPlen);
-          if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(qP) failed: %s", error_to_string(rv));
-          rv = rsa_set_crt_params(dPbin, dPlen, dQbin, dQlen, qPbin, qPlen, &self->key);
-          if (rv != CRYPT_OK) croak("FATAL: rsa_set_crt_params failed: %s", error_to_string(rv));
+        if (has_crt) {
+          rv = rsa_set_crt_params(dPbin, dPlen, dQbin, dQlen, qPbin, qPlen, &key);
+          if (rv != CRYPT_OK) {
+            rsa_free(&key);
+            croak("FATAL: rsa_set_crt_params failed: %s", error_to_string(rv));
+          }
         }
-
+        cryptx_rsa_install_key(aTHX_ self, &key);
         XPUSHs(ST(0)); /* return self */
     }
 

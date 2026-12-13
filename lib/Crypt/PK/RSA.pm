@@ -3,6 +3,7 @@ package Crypt::PK::RSA;
 use strict;
 use warnings;
 our $VERSION = '0.091_001';
+our $MAX_IMPORT_BYTES = 16 * 1024;
 
 require Exporter; our @ISA = qw(Exporter); ### use Exporter 5.57 'import';
 our %EXPORT_TAGS = ( all => [qw(rsa_encrypt rsa_decrypt rsa_sign_message rsa_verify_message rsa_sign_hash rsa_verify_hash)] );
@@ -120,17 +121,20 @@ sub import_key {
   }
   croak "FATAL: invalid key data" unless $data;
 
+  my $decoder;
   if ($data =~ /-----BEGIN (RSA PUBLIC|RSA PRIVATE|PUBLIC|PRIVATE|ENCRYPTED PRIVATE) KEY-----(.+?)-----END (RSA PUBLIC|RSA PRIVATE|PUBLIC|PRIVATE|ENCRYPTED PRIVATE) KEY-----/s) {
-    return $self->_import_pem($data, $password);
+    $decoder = '_import_pem';
   }
   elsif ($data =~ /-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----/s) {
-    return $self->_import_pem($data, undef);
+    $decoder = '_import_pem';
+    $password = undef;
   }
   elsif ($data =~ /-----BEGIN OPENSSH PRIVATE KEY-----(.+?)-----END OPENSSH PRIVATE KEY-----/s) {
-    return $self->_import_openssh($data, $password);
+    $decoder = '_import_openssh';
   }
   elsif ($data =~ /---- BEGIN SSH2 PUBLIC KEY ----(.+?)---- END SSH2 PUBLIC KEY ----/s) {
-    return $self->_import_openssh($data, undef);
+    $decoder = '_import_openssh';
+    $password = undef;
   }
   elsif ($data =~ /^\s*(\{.*?\})\s*$/s) {
     # JSON Web Key (JWK) - https://www.rfc-editor.org/rfc/rfc7517
@@ -149,12 +153,12 @@ sub import_key {
     return $self->_import_hex(unpack("H*", $N), unpack("H*", $e)) if $typ && $e && $N && $typ eq 'ssh-rsa';
   }
   else {
-    # DER format
-    my $rv = eval { $self->_import($data) } || eval { $self->_import_pkcs8($data, $password) } || eval { $self->_import_x509($data) };
-    return $rv if $rv;
+    $decoder = '_import_der';
   }
 
-  croak "FATAL: invalid or unsupported RSA key format";
+  croak "FATAL: invalid or unsupported RSA key format" unless $decoder;
+  croak "FATAL: encoded RSA key exceeds $MAX_IMPORT_BYTES bytes" if length($data) > $MAX_IMPORT_BYTES;
+  return $self->$decoder($data, $password);
 }
 
 ### FUNCTIONS
@@ -277,6 +281,15 @@ C<"1e2"> are coerced rather than rejected.
 =head2 import_key
 
 Loads private or public key in DER or PEM format.
+
+For DER, PEM, OpenSSH private keys and SSH2 public key blocks, the complete
+encoded input is limited to 16 KiB by default, including any certificate
+or PEM text. To import a larger trusted file, set
+C<local $Crypt::PK::RSA::MAX_IMPORT_BYTES> to the required byte limit for
+that call.
+
+All imported RSA public exponents must be odd, be at least 3, be smaller
+than the modulus, and fit in 128 bytes.
 
   my $source = Crypt::PK::RSA->new();
   $source->generate_key(256, 65537);

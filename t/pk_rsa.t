@@ -1,7 +1,8 @@
 use strict;
 use warnings;
-use Test::More tests => 61;
+use Test::More tests => 81;
 
+use Crypt::ASN1 qw(asn1_encode_der);
 use Crypt::PK::RSA qw(rsa_encrypt rsa_decrypt rsa_sign_message rsa_verify_message rsa_sign_hash rsa_verify_hash);
 use Crypt::PK::DH;
 
@@ -112,6 +113,46 @@ use Crypt::PK::DH;
   $ver = eval { $pu1->verify_hash($sig, $hash, 'SHA1') };
   diag("$@") if $@;
   ok($ver, 'verify_hash');
+}
+{
+  my $key = Crypt::PK::RSA->new('t/data/cryptx_priv_rsa1.der');
+  my $original = $key->export_key_der('private');
+  my $parts = $key->key2hash;
+  my %capacity = (N => 1024, e => 128, d => 1024, p => 512, q => 512, dP => 512, dQ => 512, qP => 512);
+  for my $field (sort keys %capacity) {
+    my $oversize = '1' . ('0' x (2 * $capacity{$field}));
+    eval { $key->import_key({ %$parts, $field => $oversize }) };
+    like($@, qr/RSA component $field exceeds $capacity{$field} bytes/, "hex limit for $field");
+  }
+  is($key->export_key_der('private'), $original, 'failed imports preserve the loaded private key');
+  my $padded = Crypt::PK::RSA->new({ N => $parts->{N}, e => ('0' x 256) . '10001' });
+  is($padded->export_key_der('public'), $key->export_key_der('public'), 'leading zeros and odd-length hex');
+
+  for my $e (qw(01 04 0B 0D)) {
+    eval { $key->import_key({ N => '0B', e => $e }) };
+    like($@, qr/invalid RSA public exponent/, "reject exponent $e for modulus 0B");
+  }
+
+  for my $bytes (128, 129) {
+    my $der = asn1_encode_der([{ type => 'SEQUENCE', value => [
+      { type => 'INTEGER', format => 'hex', value => $parts->{N} },
+      { type => 'INTEGER', format => 'hex', value => 'ff' x $bytes },
+    ] }]);
+    if ($bytes == 128) {
+      ok(Crypt::PK::RSA->new(\$der), 'DER exponent at limit with sign-padding byte');
+    } else {
+      eval { $key->import_key(\$der) };
+      like($@, qr/invalid RSA public exponent/, 'DER exponent one byte over limit');
+      is($key->export_key_der('private'), $original, 'rejected DER exponent preserves the private key');
+    }
+  }
+  my $der = $key->export_key_der('public');
+  local $Crypt::PK::RSA::MAX_IMPORT_BYTES = length($der) - 1;
+  eval { $key->import_key(\$der) };
+  like($@, qr/encoded RSA key exceeds/, 'encoded input over byte limit');
+  is($key->export_key_der('private'), $original, 'oversized DER leaves the private key in place');
+  $Crypt::PK::RSA::MAX_IMPORT_BYTES = length($der);
+  ok($key->import_key(\$der), 'encoded input at byte limit');
 }
 #XXX-FIXME somwhere here a crash happens on solaris - http://ppm4.activestate.com/sun4-solaris/5.14/1400/M/MI/MIK/CryptX-0.017.d/log-20130924T103600.txt
 {

@@ -759,6 +759,36 @@ typedef struct rsa_struct {             /* used by Crypt::PK::RSA */
   rsa_key key;
 } *Crypt__PK__RSA;
 
+#define CRYPTX_RSA_MAX_EXPONENT_BYTES 128
+
+STATIC unsigned long cryptx_rsa_hex_to_bin(pTHX_ const char *name, const char *hex,
+                                           unsigned char *out, unsigned long capacity)
+{
+  int rv;
+  unsigned long len = capacity;
+  if (!hex) croak("FATAL: missing RSA component %s", name);
+  hex += strspn(hex, "0");
+  if (*hex == '-') croak("FATAL: expected unsigned hex for RSA component %s", name);
+  /* The radix reader stops at CR/LF. Bound the significant digits before it runs. */
+  if (strcspn(hex, "\r\n") > 2 * capacity)
+    croak("FATAL: RSA component %s exceeds %lu bytes", name, capacity);
+  rv = radix_to_bin(hex, 16, out, &len);
+  if (rv != CRYPT_OK) croak("FATAL: radix_to_bin(%s) failed: %s", name, error_to_string(rv));
+  return len;
+}
+
+STATIC void cryptx_rsa_install_key(pTHX_ Crypt__PK__RSA self, rsa_key *key)
+{
+  const mp_int *e = key->e;
+  if (mp_ubin_size(e) > CRYPTX_RSA_MAX_EXPONENT_BYTES ||
+      mp_cmp_d(e, 3) == MP_LT || !mp_isodd(e) || mp_cmp(e, key->N) != MP_LT) {
+    rsa_free(key);
+    croak("FATAL: invalid RSA public exponent");
+  }
+  if (self->key.type != -1) rsa_free(&self->key);
+  self->key = *key;
+}
+
 typedef struct dsa_struct {             /* used by Crypt::PK::DSA */
   prng_state pstate;
   int pindex;
