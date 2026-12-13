@@ -39,7 +39,6 @@ use Crypt::Misc qw(read_rawfile);
   ok($k, 'load cryptx_pub_ecc2.der');
   ok(!$k->is_private, 'is_private cryptx_pub_ecc2.der');
 
-  ### XXX-TODO regenerate keys
   $k = Crypt::PK::ECC->new('t/data/cryptx_priv_ecc1.pem');
   ok($k, 'load cryptx_priv_ecc1.pem');
   ok($k->is_private, 'is_private cryptx_priv_ecc1.pem');
@@ -57,6 +56,7 @@ use Crypt::Misc qw(read_rawfile);
   ok(!$k->is_private, 'is_private cryptx_pub_ecc2.pem');
   $k = Crypt::PK::ECC->new('t/data/cryptx_pub_ecc2.pem');
 
+  # The explicit secp256k1 parameters encode a = 0 and b = 7 as 32-byte field elements.
   for (qw( cryptx_pub_ecc1.der cryptx_pub_ecc1.pem cryptx_pub_ecc2.der cryptx_pub_ecc2.pem )) {
     $k = Crypt::PK::ECC->new("t/data/$_");
     is($k->export_key_der('public'), read_rawfile("t/data/$_"), 'export_key_der public') if (substr($_, -3) eq "der");
