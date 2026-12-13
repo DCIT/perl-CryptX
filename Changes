@@ -1,5 +1,10 @@
 Changes for CryptX
 
+0.092   2026-12-??
+        - bundled libtomcrypt update branch:develop (commit:ed2117dd 2026-12-12)
+        - bundled libtommath update branch:develop (commit:22583d9 2026-12-11)
+        - new export_key_jwk_thumbprint for Crypt::PK::{Ed25519,Ed448,X25519,X448}
+
 0.091   2026-08-10
         - fix #125 (non-NUL-terminated PVs)
         - new: Crypt::Mode::XTS
