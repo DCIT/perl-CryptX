@@ -2,6 +2,7 @@ use strict;
 use warnings;
 use Test::More;
 use Devel::Peek ();
+use IO::File ();
 
 use Crypt::AuthEnc::GCM qw(gcm_encrypt_authenticate gcm_decrypt_verify);
 use Crypt::AuthEnc::ChaCha20Poly1305 qw(chacha20poly1305_encrypt_authenticate chacha20poly1305_decrypt_verify);
@@ -26,16 +27,16 @@ use Crypt::Misc qw(encode_b64 decode_b64 increment_octets_be);
 # terminator is actually visible in Devel::Peek::Dump output.
 
 # Devel::Peek::Dump writes to fd 2; capture it at the descriptor level.
-open my $SAVED_ERR, '>&', \*STDERR or die "dup stderr: $!";
-open my $PEEK, '+>', undef or die "temp file: $!";
+open my $SAVED_ERR, '>&STDERR' or die "dup stderr: $!";
+my $PEEK = IO::File->new_tmpfile or die "temp file: $!";
 
 sub is_terminated {
     my ($ref) = @_;
-    open STDERR, '>&', $PEEK or die "redirect stderr: $!";
+    open STDERR, '>&' . fileno($PEEK) or die "redirect stderr: $!";
     seek $PEEK, 0, 0;
     truncate $PEEK, 0;
     Devel::Peek::Dump($$ref);
-    open STDERR, '>&', $SAVED_ERR or die "restore stderr: $!";
+    open STDERR, '>&' . fileno($SAVED_ERR) or die "restore stderr: $!";
     seek $PEEK, 0, 0;
     my $out = do { local $/; <$PEEK> };
     my ($pv) = $out =~ /^\s*PV = 0x[0-9a-f]+ (.*)$/m;

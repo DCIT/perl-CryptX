@@ -6,7 +6,14 @@
 #define NEED_sv_2pvbyte_GLOBAL
 #define NEED_sv_2pv_flags_GLOBAL
 #define NEED_newRV_noinc_GLOBAL
+#define NEED_grok_number
+#define NEED_grok_numeric_radix
 #include "ppport.h"
+
+/* Perl 5.6 uses the original name for this UTF-8 conversion. */
+#if !defined(uvchr_to_utf8) && defined(uv_to_utf8)
+# define uvchr_to_utf8 uv_to_utf8
+#endif
 
 /* assert_not_ROK is broken in 5.8.1 */
 #if PERL_VERSION == 8 && PERL_SUBVERSION == 1

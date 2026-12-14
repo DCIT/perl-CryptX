@@ -679,23 +679,22 @@ is($x, 'inf', qq|$CLASS->new("+inf") = "inf"|);
 # numify() and 64 bit integer support
 
 require Config;
-SKIP: {
-    skip("no 64 bit integer support", 4)
-      if ! $Config::Config{use64bitint} || ! $Config::Config{use64bitall}
-          || $] <= 5.006002;
+{
+    my $uv_max = $CLASS -> new(2) -> bpow(64) -> bdec();
+    my $iv_min = $CLASS -> new(2) -> bpow(63) -> bneg();
+    is($uv_max -> bstr(), "18446744073709551615", "bigint 2**64-1 as string");
+    is($iv_min -> bstr(), "-9223372036854775808", "bigint -2**63 as string");
 
-    # The following should not give "1.84467440737096e+19".
+    SKIP: {
+        skip("native 64 bit integers required", 2)
+          if ! $Config::Config{use64bitint} || ! $Config::Config{use64bitall};
+        skip("Perl 5.6.2 and earlier stringify these numbers in exponential form", 2)
+          if $] le '5.006002';
 
-    $x = $CLASS -> new(2) -> bpow(64) -> bdec();
-    is($x -> bstr(),   "18446744073709551615", "bigint 2**64-1 as string");
-    is($x -> numify(), "18446744073709551615", "bigint 2**64-1 as number");
-
-    # The following should not give "-9.22337203685478e+18".
-
-    $x = $CLASS -> new(2) -> bpow(63) -> bneg();
-    is($x -> bstr(),   "-9223372036854775808", "bigint -2**63 as string");
-    is($x -> numify(), "-9223372036854775808", "bigint -2**63 as number");
-};
+        is($uv_max -> numify(), "18446744073709551615", "bigint 2**64-1 as number");
+        is($iv_min -> numify(), "-9223372036854775808", "bigint -2**63 as number");
+    }
+}
 
 ###############################################################################
 ###############################################################################

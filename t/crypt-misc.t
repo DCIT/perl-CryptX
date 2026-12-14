@@ -131,11 +131,11 @@ ok(!slow_eq("a\x00b", "a\x00c"), "slow_eq: binary NUL differ");
 
 {
   my $pem_zero = der_to_pem("abc", "TEST KEY", "0");
-  like($pem_zero, qr/^Proc-Type: 4,ENCRYPTED$/m, "der_to_pem encrypts with password '0'");
+  ok($pem_zero =~ /^Proc-Type: 4,ENCRYPTED$/m, "der_to_pem encrypts with password '0'");
   is(pem_to_der($pem_zero, "0"), "abc", "pem_to_der round-trips password '0'");
 
   my $pem_empty = der_to_pem("abc", "TEST KEY", "");
-  like($pem_empty, qr/^Proc-Type: 4,ENCRYPTED$/m, "der_to_pem encrypts with empty password");
+  ok($pem_empty =~ /^Proc-Type: 4,ENCRYPTED$/m, "der_to_pem encrypts with empty password");
   is(pem_to_der($pem_empty, ""), "abc", "pem_to_der round-trips empty password");
 
   my $enc_pem = read_rawfile("t/data/rsa-aes256.pem");
