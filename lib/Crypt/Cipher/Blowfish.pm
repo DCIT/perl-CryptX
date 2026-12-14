@@ -4,7 +4,7 @@ package Crypt::Cipher::Blowfish;
 
 use strict;
 use warnings;
-our $VERSION = '0.092';
+our $VERSION = '0.092_001';
 
 use base qw(Crypt::Cipher);
 

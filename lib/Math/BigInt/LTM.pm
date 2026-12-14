@@ -2,7 +2,7 @@ package Math::BigInt::LTM;
 
 use strict;
 use warnings;
-our $VERSION = '0.092';
+our $VERSION = '0.092_001';
 
 use CryptX;
 use Carp;
