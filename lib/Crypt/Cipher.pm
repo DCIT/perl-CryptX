@@ -2,7 +2,7 @@ package Crypt::Cipher;
 
 use strict;
 use warnings;
-our $VERSION = '0.091_003';
+our $VERSION = '0.092';
 
 use Carp;
 $Carp::Internal{(__PACKAGE__)}++;

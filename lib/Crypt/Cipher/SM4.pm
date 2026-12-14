@@ -4,7 +4,7 @@ package Crypt::Cipher::SM4;
 
 use strict;
 use warnings;
-our $VERSION = '0.091_003';
+our $VERSION = '0.092';
 
 use base qw(Crypt::Cipher);
 

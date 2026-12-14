@@ -2,7 +2,7 @@ package Crypt::Stream::Salsa20;
 
 use strict;
 use warnings;
-our $VERSION = '0.091_003';
+our $VERSION = '0.092';
 
 use CryptX;
 
