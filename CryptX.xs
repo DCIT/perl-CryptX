@@ -766,6 +766,8 @@ typedef struct rsa_struct {             /* used by Crypt::PK::RSA */
   rsa_key key;
 } *Crypt__PK__RSA;
 
+#define CRYPTX_RSA_MAX_MODULUS_BYTES  1024
+#define CRYPTX_RSA_MAX_FACTOR_BYTES   512
 #define CRYPTX_RSA_MAX_EXPONENT_BYTES 128
 
 STATIC unsigned long cryptx_rsa_hex_to_bin(pTHX_ const char *name, const char *hex,
@@ -784,9 +786,25 @@ STATIC unsigned long cryptx_rsa_hex_to_bin(pTHX_ const char *name, const char *h
   return len;
 }
 
+STATIC void cryptx_rsa_check_size(pTHX_ rsa_key *key, const char *name, const mp_int *n, unsigned long capacity)
+{
+  if (n != NULL && mp_ubin_size(n) > capacity) {
+    rsa_free(key);
+    croak("FATAL: RSA component %s exceeds %lu bytes", name, capacity);
+  }
+}
+
 STATIC void cryptx_rsa_install_key(pTHX_ Crypt__PK__RSA self, rsa_key *key)
 {
   const mp_int *e = key->e;
+  /* Every import route ends here, so keys decoded from DER, PEM, certificates and OpenSSH get the bounds of _import_hex. */
+  cryptx_rsa_check_size(aTHX_ key, "N",  key->N,  CRYPTX_RSA_MAX_MODULUS_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "d",  key->d,  CRYPTX_RSA_MAX_MODULUS_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "p",  key->p,  CRYPTX_RSA_MAX_FACTOR_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "q",  key->q,  CRYPTX_RSA_MAX_FACTOR_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "dP", key->dP, CRYPTX_RSA_MAX_FACTOR_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "dQ", key->dQ, CRYPTX_RSA_MAX_FACTOR_BYTES);
+  cryptx_rsa_check_size(aTHX_ key, "qP", key->qP, CRYPTX_RSA_MAX_FACTOR_BYTES);
   if (mp_ubin_size(e) > CRYPTX_RSA_MAX_EXPONENT_BYTES ||
       mp_cmp_d(e, 3) == MP_LT || !mp_isodd(e) || mp_cmp(e, key->N) != MP_LT) {
     rsa_free(key);

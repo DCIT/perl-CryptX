@@ -121,8 +121,9 @@ _import_hex(Crypt::PK::RSA self, char *N, char *e, char *d=NULL, char *p=NULL, c
     {
         int rv;
         rsa_key key = {0};
-        unsigned char Nbin[1024], ebin[CRYPTX_RSA_MAX_EXPONENT_BYTES], dbin[1024];
-        unsigned char pbin[512], qbin[512], dPbin[512], dQbin[512], qPbin[512];
+        unsigned char Nbin[CRYPTX_RSA_MAX_MODULUS_BYTES], ebin[CRYPTX_RSA_MAX_EXPONENT_BYTES], dbin[CRYPTX_RSA_MAX_MODULUS_BYTES];
+        unsigned char pbin[CRYPTX_RSA_MAX_FACTOR_BYTES], qbin[CRYPTX_RSA_MAX_FACTOR_BYTES];
+        unsigned char dPbin[CRYPTX_RSA_MAX_FACTOR_BYTES], dQbin[CRYPTX_RSA_MAX_FACTOR_BYTES], qPbin[CRYPTX_RSA_MAX_FACTOR_BYTES];
         unsigned long Nlen, elen, dlen = 0, plen = 0, qlen = 0, dPlen = 0, dQlen = 0, qPlen = 0;
         int has_factors = p && *p && q && *q;
         int has_crt = dP && *dP && dQ && *dQ && qP && *qP;
@@ -306,8 +307,8 @@ export_key_der(Crypt::PK::RSA self, char * type)
     CODE:
     {
         int rv;
-        unsigned char out[4096];
-        unsigned long out_len = 4096;
+        unsigned char out[5120]; /* the largest importable private key takes 4782 bytes */
+        unsigned long out_len = sizeof(out);
 
         RETVAL = newSVpvn(NULL, 0); /* undef */
         if (strEQ(type, "private")) {

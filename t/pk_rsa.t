@@ -1,6 +1,6 @@
 use strict;
 use warnings;
-use Test::More tests => 81;
+use Test::More tests => 84;
 
 use Crypt::ASN1 qw(asn1_encode_der);
 use Crypt::PK::RSA qw(rsa_encrypt rsa_decrypt rsa_sign_message rsa_verify_message rsa_sign_hash rsa_verify_hash);
@@ -153,6 +153,18 @@ use Crypt::PK::DH;
   is($key->export_key_der('private'), $original, 'oversized DER leaves the private key in place');
   $Crypt::PK::RSA::MAX_IMPORT_BYTES = length($der);
   ok($key->import_key(\$der), 'encoded input at byte limit');
+}
+{
+  # DER import has the same size limits as the hash import
+  my $der = sub {
+    asn1_encode_der([{ type => 'SEQUENCE', value => [ map { +{ type => 'INTEGER', format => 'hex', value => $_ } } @_ ] }]);
+  };
+  my $private = $der->('00', 'ff' x 1024, '010001', 'ff' x 1024, ('ff' x 512) x 5);
+  is(Crypt::PK::RSA->new(\$private)->export_key_der('private'), $private, 'largest private key round-trips through DER');
+  eval { Crypt::PK::RSA->new(\$der->('ff' x 1025, '010001')) };
+  like($@, qr/RSA component N exceeds 1024 bytes/, 'DER modulus one byte over limit');
+  eval { Crypt::PK::RSA->new(\$der->('00', 'ff' x 1024, '010001', 'ff' x 1024, 'ff' x 513, ('ff' x 512) x 4)) };
+  like($@, qr/RSA component p exceeds 512 bytes/, 'DER factor one byte over limit');
 }
 #XXX-FIXME somwhere here a crash happens on solaris - http://ppm4.activestate.com/sun4-solaris/5.14/1400/M/MI/MIK/CryptX-0.017.d/log-20130924T103600.txt
 {

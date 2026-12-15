@@ -291,6 +291,12 @@ that call.
 All imported RSA public exponents must be odd, be at least 3, be smaller
 than the modulus, and fit in 128 bytes.
 
+Every import format applies the same size limits to the key itself: the
+modulus and the private exponent take at most 1024 bytes (8192 bits), the
+factors C<p>, C<q> and the CRT values C<dP>, C<dQ>, C<qP> at most 512 bytes
+each. A larger key is refused. These limits are fixed: raising
+C<$Crypt::PK::RSA::MAX_IMPORT_BYTES> does not change them.
+
   my $source = Crypt::PK::RSA->new();
   $source->generate_key(256, 65537);
 
