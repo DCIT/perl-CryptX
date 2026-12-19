@@ -1,6 +1,6 @@
 Changes for CryptX
 
-0.093   2026-12-??
+0.093   2026-12-19
         - bundled libtomcrypt update branch:develop (commit:9cbe7dba 2026-12-16)
         - bundled libtommath update branch:develop (commit:ad0d00f 2026-12-15)
         - security fix https://github.com/DCIT/perl-CryptX/security/advisories/GHSA-9cj3-4h27-hvjx
