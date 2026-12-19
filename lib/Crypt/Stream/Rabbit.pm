@@ -2,7 +2,7 @@ package Crypt::Stream::Rabbit;
 
 use strict;
 use warnings;
-our $VERSION = '0.092_001';
+our $VERSION = '0.093';
 
 use CryptX;
 

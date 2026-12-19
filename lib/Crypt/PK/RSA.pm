@@ -2,7 +2,7 @@ package Crypt::PK::RSA;
 
 use strict;
 use warnings;
-our $VERSION = '0.092_001';
+our $VERSION = '0.093';
 our $MAX_IMPORT_BYTES = 16 * 1024;
 
 require Exporter; our @ISA = qw(Exporter); ### use Exporter 5.57 'import';

@@ -2,7 +2,7 @@ package Crypt::Digest::KangarooTwelve;
 
 use strict;
 use warnings;
-our $VERSION = '0.092_001';
+our $VERSION = '0.093';
 
 use Carp;
 $Carp::Internal{(__PACKAGE__)}++;
