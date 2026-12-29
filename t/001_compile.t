@@ -136,7 +136,13 @@ use CryptX;
 use Math::BigInt::LTM;
 
 diag( "osname       = $Config{osname}" );
-diag( "osvers       = $Config{osvers}" );
+diag( "osvers       = $Config{osvers} (Perl build)" );
+my @uname = eval { require POSIX; POSIX::uname() };
+if (@uname == 5) {
+  my ($sysname, $nodename, $release, $version, $machine) = @uname;
+  my $runtime = "$sysname $nodename $release $version $machine";
+  diag( "osruntime    = $runtime" );
+}
 diag( "archname     = $Config{archname}" );
 diag( "uname        = $Config{uname}" );
 diag( "myarchname   = $Config{myarchname}" );
