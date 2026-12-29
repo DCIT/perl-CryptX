@@ -183,6 +183,19 @@ import_key_raw(Crypt::PK::ECC self, SV * key_data, SV * curve)
     }
 
 int
+_curve_size(SV *curve)
+    CODE:
+    {
+        ecc_key key = {0};
+        int rv = cryptx_internal_ecc_set_curve_from_SV(&key, curve);
+        if (rv != CRYPT_OK) croak("FATAL: ecc_set_curve failed: %s", error_to_string(rv));
+        RETVAL = ecc_get_size(&key);
+        ecc_free(&key);
+    }
+    OUTPUT:
+        RETVAL
+
+int
 is_private(Crypt::PK::ECC self)
     CODE:
         if (self->key.type == -1) XSRETURN_UNDEF;

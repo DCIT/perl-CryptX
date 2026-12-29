@@ -108,6 +108,13 @@ my %curve2jwk = (
   'secp521r1'           => 'P-521',
 );
 
+sub _pad_hex {
+  my ($hex, $width, $name) = @_;
+  croak "FATAL: invalid length ($name)" if length($hex) > $width;
+  croak "FATAL: invalid hex ($name)" unless $hex =~ /\A[0-9a-fA-F]+\z/;
+  return ('0' x ($width - length($hex))) . $hex;
+}
+
 sub _import_hex {
   my ($self, $x, $y, $k, $crv) = @_;
   croak "FATAL: no curve" if !$crv;
@@ -192,10 +199,20 @@ sub import_key {
 
   # special case
   if (ref($key) eq 'HASH') {
-    if (($key->{pub_x} && $key->{pub_y}) || $key->{k}) {
-      # hash exported via key2hash
-      my $curve_name = $key->{curve_name} || $key->{curve_oid};
-      return $self->_import_hex($key->{pub_x}, $key->{pub_y}, $key->{k}, $curve_name);
+    my ($x, $y, $k) = @{$key}{qw(pub_x pub_y k)};
+    my $private = defined $k && length($k);
+    if ($private || (defined $x && defined $y)) {
+      # Restore native hash widths before import_key_raw infers the key type from the length.
+      my $curve_name = $key->{curve_name} || $key->{curve_oid} or croak "FATAL: no curve";
+      my $width = 2 * _curve_size($curve_name);
+      if ($private) {
+        $k = _pad_hex($k, $width, 'k');
+      }
+      else {
+        $x = _pad_hex($x, $width, 'pub_x');
+        $y = _pad_hex($y, $width, 'pub_y');
+      }
+      return $self->_import_hex($x, $y, $k, $curve_name);
     }
     if ($key->{crv} && $key->{kty} && $key->{kty} eq "EC" && ($key->{d} || ($key->{x} && $key->{y}))) {
       # hash with items corresponding to JSON Web Key (JWK)
@@ -493,6 +510,11 @@ The same method also accepts filenames instead of buffers.
 Loading private or public keys from a Perl HASH:
 
  $pk->import_key($hashref);
+
+In a native Perl hash, supply the private scalar C<k> or the public coordinates
+C<pub_x> and C<pub_y> as hexadecimal strings. Each may omit leading zero
+digits. A nonempty C<k> determines the public point.
+JWK and raw keys use fixed-width components.
 
  # the $hashref is either a key exported via key2hash
  $pk->import_key({

@@ -1,9 +1,9 @@
 use strict;
 use warnings;
-use Test::More tests => 188;
+use Test::More tests => 208;
 
 use Crypt::PK::ECC qw(ecc_encrypt ecc_decrypt ecc_sign_message ecc_verify_message ecc_sign_hash ecc_verify_hash ecc_shared_secret);
-use Crypt::Misc qw(read_rawfile);
+use Crypt::Misc qw(read_rawfile encode_b64u);
 
 {
   my ($k, $k2);
@@ -81,6 +81,63 @@ use Crypt::Misc qw(read_rawfile);
     ok($k, "load $_");
     ok($k->is_private, "is_private $_");
   }
+}
+
+{
+  # Issue #127: a native hash can omit leading zero digits.
+  my $curve = 'secp521r1';
+  my $k = '008f27e3353d7ce86bf3b2493d73c458856343862dfe65cdb035311fd3898ba066ad' .
+          '83a8a078bf4a889ab630d73235f18e824cbbafc7809dc54f09239359232b4018';
+  my $ref = Crypt::PK::ECC->new->import_key_raw(pack('H*', $k), $curve);
+  my $full = $ref->key2hash;
+  my $short = substr($k, 2);
+  my $hash = { %$full, k => $short };
+  my $pk = Crypt::PK::ECC->new->import_key($hash);
+  ok($pk->is_private, 'P-521 short k imports a private key');
+  is_deeply($pk->key2hash, $full, 'P-521 short k restores the same key');
+  is($hash->{k}, $short, 'import leaves the input hash unchanged');
+
+  $pk = Crypt::PK::ECC->new({ curve_oid => $full->{curve_oid}, k => $short });
+  is_deeply($pk->key2hash, $full, 'P-521 short k alone with curve OID');
+  $pk = Crypt::PK::ECC->new({ curve_name => 'P-256', k => 'abc' });
+  is(lc $pk->key2hash->{k}, ('00' x 30) . '0abc', 'P-256 odd-length k is padded on the left');
+
+  my $pub = { curve_name => $curve, pub_x => $full->{pub_x}, pub_y => substr($full->{pub_y}, 2) };
+  $pk = Crypt::PK::ECC->new($pub);
+  ok(!$pk->is_private, 'P-521 short y imports a public key');
+  is($pk->export_key_raw('public'), $ref->export_key_raw('public'), 'P-521 short y restores the same point');
+  $pub->{pub_x} =~ s/^0+//;
+  $pub->{pub_y} =~ s/^0+//;
+  $pub->{k} = ''; # public key2hash output
+  $pk = Crypt::PK::ECC->new($pub);
+  is($pk->export_key_raw('public'), $ref->export_key_raw('public'), 'P-521 minimal x and y are padded independently');
+
+  eval { Crypt::PK::ECC->new({ %$pub, pub_x => $pub->{pub_x} . "\n" }) };
+  like($@, qr/invalid hex \(pub_x\)/, 'reject non-hex public coordinate');
+  eval { Crypt::PK::ECC->new({ %$pub, pub_y => '0' . $full->{pub_y} }) };
+  like($@, qr/invalid length \(pub_y\)/, 'reject oversized public coordinate');
+  eval { Crypt::PK::ECC->new({ %$pub, k => '0' }) };
+  ok($@, 'zero k cannot fall back to a public key');
+
+  my $compressed = $ref->export_key_raw('public_compressed');
+  for my $bad (['non-hex', 'zz'], ['oversized', '00' . $k], ['encoded point', unpack('H*', $compressed)],
+               ['zero', '00'], ['curve order', $full->{curve_order}]) {
+    eval { Crypt::PK::ECC->new({ curve_name => $curve, k => $bad->[1] }) };
+    ok($@, "reject $bad->[0] as k");
+  }
+  eval { Crypt::PK::ECC->new->import_key_raw(pack('H*', $short), $curve) };
+  ok($@, 'raw private keys still require full width');
+  eval { Crypt::PK::ECC->new->import_key_raw(substr($compressed, 0, 65), $curve) };
+  ok($@, 'reject a truncated raw public point');
+
+  my $jwk = $ref->export_key_jwk('private', 1);
+  $jwk->{d} = encode_b64u(pack('H*', $short));
+  eval { Crypt::PK::ECC->new($jwk) };
+  ok($@, 'reject short JWK d');
+  delete $jwk->{d};
+  $jwk->{y} = encode_b64u(pack('H*', substr($full->{pub_y}, 2)));
+  eval { Crypt::PK::ECC->new($jwk) };
+  ok($@, 'reject short public JWK y');
 }
 
 {
