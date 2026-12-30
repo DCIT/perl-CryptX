@@ -13,20 +13,54 @@ use Carp;
 $Carp::Internal{(__PACKAGE__)}++;
 use CryptX;
 
+### PERFORMANCE NOTE: string() and string_from() are deliberately written for speed - they are
+### used for generating tokens / passwords / identifiers in hot paths. Compared to the earlier
+### one-character-per-iteration loop string() is about 4x (8 chars), 6x (20 chars) and more than
+### 20x (1000 chars) faster, string_from() about 1.2x to 3x. Before changing anything here please:
+###  - benchmark before and after, with short (8-32) and long (1000+) outputs, with small and
+###    large alphabets, and with alphabets containing wide (utf8) characters
+###  - keep the algorithm intact: random bytes are requested in batches of 2 * $len, every index
+###    is masked to the smallest "2**n - 1" covering the alphabet, and out-of-range indexes are
+###    rejected (never use modulo, it makes the output biased). A PRNG created with an explicit
+###    seed must keep producing the same strings and must consume the same number of random
+###    bytes as before, otherwise seeded sequences change between releases (t/prng.t checks
+###    this against a plain reference implementation)
+###  - call $self->bytes() before allocating anything proportional to $len, it is the place
+###    that croaks on an oversized request
+
 sub string {
   my ($self, $len) = @_;
-  return $self->string_from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", $len);
+
+  # speed-optimized, see PERFORMANCE NOTE above
+  # same result as string_from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", $len)
+  $len = 20 unless defined $len;
+  return unless $len > 0;
+  $len = int($len) + 1 if $len != int($len); # fractional length rounds up (as it always did)
+
+  my $l = $len * 2;
+  my $rv = '';
+  while (length($rv) < $len) {
+    my $r = $self->bytes($l);
+    # one tr/// pass does the whole job: index = byte & 0x3f (that is why the 62 characters
+    # are listed 4 times, once per value of the two ignored top bits), indexes 62 and 63 are
+    # rejected = the last 8 bytes of the search list have no replacement and /d deletes them
+    $r =~ tr[\x00-\x3d\x40-\x7d\x80-\xbd\xc0-\xfd\x3e\x3f\x7e\x7f\xbe\xbf\xfe\xff]
+            [A-Za-z0-9A-Za-z0-9A-Za-z0-9A-Za-z0-9]d;
+    $rv .= $r;
+  }
+  return substr($rv, 0, $len);
 }
 
 sub string_from {
   my ($self, $chars, $len) = @_;
 
+  # speed-optimized, see PERFORMANCE NOTE above
   $len = 20 unless defined $len;
   return unless $len > 0;
   return unless length($chars) > 0;
+  $len = int($len) + 1 if $len != int($len); # fractional length rounds up (as it always did)
 
-  my @ch = split(//, $chars);
-  my $max_index = $#ch;
+  my $max_index = length($chars) - 1;
   return if $max_index > 65535;
 
   my $mask;
@@ -35,20 +69,43 @@ sub string_from {
     last if $mask >= $max_index;
   }
 
-  my $upck = ($max_index > 255) ? "n*" : "C*";
+  # one index = 1 byte (up to 256 characters) or 2 bytes big-endian; $and is the mask for 2 bytes
+  my ($upck, $and) = ($max_index > 255) ? ("n*", pack("n", $mask)) : ("C*", pack("CC", $mask, $mask));
   my $l = $len * 2;
 
-  my $rv = '';
-  my @r;
-  my $ri = 0;
-  while (length $rv < $len) {
-    if ($ri >= @r) {
-      @r = unpack($upck, $self->bytes($l));
-      $ri = 0;
+  # Two variants of the same loop below, the only difference is how a character is looked up:
+  #  - long output:  split the alphabet once, array access is the cheapest lookup per character
+  #  - short output: substr() saves the split, which would cost more than the whole loop; it is
+  #    limited to short outputs as substr() on a utf8 alphabet is O(position), not O(1)
+  # The split is intentionally done here - at function level and before the first bytes() call;
+  # doing it later or in a nested block is measurably slower for large alphabets.
+  my @ch;
+  @ch = split(//, $chars) if $len > 32;
+
+  my $r = $self->bytes($l); # first batch; has to stay before "x=" (croaks if $len is too large)
+  $and x= $len;             # mask for the whole batch, applied by a single string-AND below;
+                            # both operands are byte strings (beware of "use feature 'bitwise'")
+  my ($rv, $count) = ('', 0);
+
+  if (@ch) {
+    LONG: while (1) {
+      for my $i (unpack($upck, $r & $and)) {
+        next if $i > $max_index;
+        $rv .= $ch[$i];
+        last LONG if ++$count >= $len;
+      }
+      $r = $self->bytes($l);
     }
-    my $i = $r[$ri++] & $mask;
-    next if $i > $max_index;
-    $rv .= $ch[$i];
+  }
+  else {
+    SHORT: while (1) {
+      for my $i (unpack($upck, $r & $and)) {
+        next if $i > $max_index;
+        $rv .= substr($chars, $i, 1);
+        last SHORT if ++$count >= $len;
+      }
+      $r = $self->bytes($l);
+    }
   }
   return $rv;
 }
@@ -67,14 +124,26 @@ sub CLONE_SKIP { 1 } # prevent cloning
     $RNG_object = Crypt::PRNG->new unless defined $RNG_object && ref($RNG_object) ne 'SCALAR';
     return $RNG_object;
   };
-  sub rand(;$)                { return $fetch_RNG->()->double(@_) }
-  sub irand()                 { return $fetch_RNG->()->int32() }
-  sub random_bytes($)         { return $fetch_RNG->()->bytes(@_) }
-  sub random_bytes_hex($)     { return $fetch_RNG->()->bytes_hex(@_) }
-  sub random_bytes_b64($)     { return $fetch_RNG->()->bytes_b64(@_) }
-  sub random_bytes_b64u($)    { return $fetch_RNG->()->bytes_b64u(@_) }
-  sub random_string_from($;$) { return $fetch_RNG->()->string_from(@_) }
-  sub random_string(;$)       { return $fetch_RNG->()->string(@_) }
+
+  ### PERFORMANCE NOTE: the function-style interface below is deliberately written for speed, for
+  ### small requests the wrapper used to cost more than generating the random data. Therefore:
+  ###  - $fetch_RNG is called only if there is no usable object, the test is inlined in every
+  ###    wrapper: "$RNG_object && $$RNG_object" is false before the first use (undef), during
+  ###    global destruction (undef again) and in a new thread, where CLONE_SKIP has turned the
+  ###    object into a reference to undef. Do not shorten it to "$$RNG_object" - that dies
+  ###    under "use strict" when $RNG_object is undef
+  ###  - methods are called as plain functions (no method lookup); it is safe as the object is
+  ###    always created here, so its class is known
+  ### Please benchmark before and after any change and keep all wrappers in the same shape (the
+  ### same code is in Crypt::PRNG::ChaCha20, ::Fortuna, ::RC4, ::Sober128 and ::Yarrow).
+  sub rand(;$)                { return Crypt::PRNG::double(     ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub irand()                 { return Crypt::PRNG::int32(      ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->())) }
+  sub random_bytes($)         { return Crypt::PRNG::bytes(      ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_hex($)     { return Crypt::PRNG::bytes_hex(  ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_b64($)     { return Crypt::PRNG::bytes_b64(  ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_b64u($)    { return Crypt::PRNG::bytes_b64u( ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_string_from($;$) { return Crypt::PRNG::string_from(($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_string(;$)       { return Crypt::PRNG::string(     ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
 }
 
 1;

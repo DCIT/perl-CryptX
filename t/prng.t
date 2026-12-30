@@ -1,6 +1,6 @@
 use strict;
 use warnings;
-use Test::More tests => 79;
+use Test::More tests => 102;
 
 use Crypt::PRNG qw(random_bytes random_bytes_hex random_bytes_b64 random_bytes_b64u random_string random_string_from rand irand);
 
@@ -160,4 +160,77 @@ ok($r, 'new');
 
   my $rc4 = eval { Crypt::PRNG->new('RC4', 'A' x 5) };
   ok($rc4, 'RC4 accepts 5-byte seed');
+}
+
+{
+  # string() and string_from() are optimized for speed. For a PRNG with an explicit seed they still
+  # have to return the same strings and consume the same number of random bytes as this plain
+  # (slow) reference implementation - otherwise seeded sequences would change between releases.
+  my $reference = sub {
+    my ($prng, $chars, $len) = @_;
+    my @ch = split(//, $chars);
+    my $max_index = $#ch;
+    my $mask;
+    for my $n (1..31) {
+      $mask = (1<<$n) - 1;
+      last if $mask >= $max_index;
+    }
+    my $upck = ($max_index > 255) ? "n*" : "C*";
+    my ($rv, $ri, @r) = ('', 0);
+    while (length($rv) < $len) {
+      if ($ri >= @r) {
+        @r = unpack($upck, $prng->bytes($len * 2));
+        $ri = 0;
+      }
+      my $i = $r[$ri++] & $mask;
+      next if $i > $max_index;
+      $rv .= $ch[$i];
+    }
+    return $rv;
+  };
+  my $alnum = join('', 'A'..'Z', 'a'..'z', '0'..'9');
+  my @alphabets = (
+    "A", "ACGT", "0123456789", "ABC,.-",
+    join('', map { chr } 33..126),      #  94 characters
+    join('', map { chr } 0..255),       # 256 characters = the largest alphabet with 1-byte index
+    "xyz" x 100,                        # 300 characters = 2-byte index
+  );
+  # 512 wide characters (not on perl 5.6 where split // dies with "Split loop" on such a string)
+  push @alphabets, join('', map { chr } 0x100..0x2FF) if $] >= 5.008;
+  for my $alg (qw(ChaCha20 Fortuna RC4 Sober128 Yarrow)) {
+    my $seed = "seed for string + string_from tests";
+    my ($p1, $p2) = (Crypt::PRNG->new($alg, $seed), Crypt::PRNG->new($alg, $seed));
+    my $diff = 0;
+    for my $len (1..40, 64, 100, 1000) {
+      $diff++ if $p1->string($len) ne $reference->($p2, $alnum, $len);
+      for my $chars (@alphabets) {
+        $diff++ if $p1->string_from($chars, $len) ne $reference->($p2, $chars, $len);
+      }
+    }
+    is($diff, 0, "$alg: string + string_from match the reference implementation");
+    is($p1->bytes_hex(16), $p2->bytes_hex(16), "$alg: string + string_from consume the same random bytes as the reference");
+  }
+
+  is(length($r->string), 20, 'string default length');
+  is(length($r->string_from("ABC")), 20, 'string_from default length');
+  ok(!defined $r->string(0), 'string zero length');
+  ok(!defined $r->string(-1), 'string negative length');
+  ok(!defined $r->string_from("ABC", 0), 'string_from zero length');
+  ok(!defined $r->string_from("", 8), 'string_from empty alphabet');
+
+  # non-integer length is rounded up (and must not loop forever)
+  is(length($r->string(2.5)), 3, 'string length 2.5');
+  is(length($r->string(0.4)), 1, 'string length 0.4');
+  is(length($r->string_from("ABC", 2.5)), 3, 'string_from length 2.5');
+  is(length($r->string_from("ABC", 0.4)), 1, 'string_from length 0.4');
+
+  my %seen;
+  $seen{$_}++ for split(//, $r->string(20000));
+  is(join('', sort keys %seen), join('', sort split(//, $alnum)), 'string uses all 62 alphanumeric characters and nothing else');
+
+  # too long output has to croak before anything large gets allocated
+  eval { $r->string(600_000_000); 1 };
+  like($@, qr/^FATAL: output_len too large\b/, 'string too large croaks cleanly');
+  eval { $r->string_from("ABC", 600_000_000); 1 };
+  like($@, qr/^FATAL: output_len too large\b/, 'string_from too large croaks cleanly');
 }

@@ -24,14 +24,21 @@ sub new {
     $RNG_object = Crypt::PRNG::Sober128->new unless defined $RNG_object && ref($RNG_object) ne 'SCALAR';
     return $RNG_object;
   };
-  sub rand               { return $fetch_RNG->()->double(@_) }
-  sub irand              { return $fetch_RNG->()->int32(@_) }
-  sub random_bytes       { return $fetch_RNG->()->bytes(@_) }
-  sub random_bytes_hex   { return $fetch_RNG->()->bytes_hex(@_) }
-  sub random_bytes_b64   { return $fetch_RNG->()->bytes_b64(@_) }
-  sub random_bytes_b64u  { return $fetch_RNG->()->bytes_b64u(@_) }
-  sub random_string_from { return $fetch_RNG->()->string_from(@_) }
-  sub random_string      { return $fetch_RNG->()->string(@_) }
+
+  ### PERFORMANCE NOTE: speed-optimized wrappers, see the PERFORMANCE NOTE at the same place in
+  ### Crypt::PRNG for details (keep all of them in the same shape and benchmark any change):
+  ###  - $fetch_RNG is called only if there is no usable object - "$RNG_object && $$RNG_object"
+  ###    is false before the first use, during global destruction and in a new thread
+  ###  - the methods inherited from Crypt::PRNG are called as plain functions (no method lookup);
+  ###    if this class ever overrides one of them, the wrapper has to call the override instead
+  sub rand               { return Crypt::PRNG::double(     ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub irand              { return Crypt::PRNG::int32(      ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes       { return Crypt::PRNG::bytes(      ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_hex   { return Crypt::PRNG::bytes_hex(  ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_b64   { return Crypt::PRNG::bytes_b64(  ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_bytes_b64u  { return Crypt::PRNG::bytes_b64u( ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_string_from { return Crypt::PRNG::string_from(($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
+  sub random_string      { return Crypt::PRNG::string(     ($RNG_object && $$RNG_object ? $RNG_object : $fetch_RNG->()), @_) }
 }
 
 

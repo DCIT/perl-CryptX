@@ -1,6 +1,6 @@
 use strict;
 use warnings;
-use Test::More tests => 761;
+use Test::More tests => 767;
 
 use Crypt::Misc qw( encode_b64   decode_b64
                     encode_b64u  decode_b64u
@@ -201,6 +201,31 @@ ok(is_uuid($uuid),   'is_uuid: accepts v4');
   ok( is_v4uuid('f47ac10b-58cc-4372-0567-0e02b2c3d479'), 'is_v4uuid: relaxed variant 0');
   ok(!is_v4uuid('f47ac10b-58cc-4372-7567-0e02b2c3d479'), 'is_v4uuid: rejects invalid variant 7');
   ok(!is_v4uuid('f47ac10b-58cc-4372-c567-0e02b2c3d479'), 'is_v4uuid: rejects invalid variant c');
+}
+
+{ ### random_v4uuid / random_v7uuid are optimized for speed - check format, version, variant and timestamp on many samples
+  my ($bad4, $bad7, %var4, %var7, %seen) = (0, 0);
+  my $t0 = time;
+  for (1..2000) {
+    my ($u4, $u7) = (random_v4uuid(), random_v7uuid());
+    $bad4++ unless $u4 =~ /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    $bad7++ unless $u7 =~ /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    $var4{substr($u4, 19, 1)}++;
+    $var7{substr($u7, 19, 1)}++;
+    $seen{$u4}++;
+    $seen{$u7}++;
+  }
+  is($bad4, 0, 'random_v4uuid: 2000x lowercase canonical format, version 4, variant 10xx');
+  is($bad7, 0, 'random_v7uuid: 2000x lowercase canonical format, version 7, variant 10xx');
+  is(join('', sort keys %var4), '89ab', 'random_v4uuid: all variant digits 8/9/a/b occur');
+  is(join('', sort keys %var7), '89ab', 'random_v7uuid: all variant digits 8/9/a/b occur');
+  is(scalar(keys %seen), 4000, 'random_v4uuid + random_v7uuid: no duplicates');
+
+  # the first 48 bits of v7 = unix time in milliseconds (5 seconds tolerance for clock adjustments)
+  my $v7 = random_v7uuid();
+  my $t1 = time;
+  my $ms = hex(substr($v7, 0, 8)) * 65536 + hex(substr($v7, 9, 4));
+  ok($ms >= ($t0 - 5) * 1000 && $ms <= ($t1 + 5) * 1000, 'random_v7uuid: timestamp is unix time in milliseconds');
 }
 
 my @hex = (qw/fb

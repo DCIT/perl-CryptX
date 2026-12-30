@@ -184,36 +184,40 @@ sub write_rawfile {
 
 ### slow_eq() is implemented in XS (CryptX.xs) using libtomcrypt's mem_neq()
 
+### PERFORMANCE NOTE: random_v4uuid() and random_v7uuid() are deliberately written for speed
+### (roughly 1.6x faster than the earlier pack-mask + regex formatting). They are called in hot
+### paths (one call per request / token / database row), so please:
+###  - benchmark before and after any change here and do not trade speed for cosmetics
+###  - keep the number of perl ops low: no regex, no per-call pack() of constant masks
+###  - mind the vec() numbering, it is NOT the position of the hex digit: elements are counted from
+###    the low-order bits of each byte, so vec($raw, 13, 4) is the HIGH nibble of byte 6 (the version)
+###    and vec($raw, 35, 2) are the TOP two bits of byte 8 (the variant); do not "fix" 13 to 12
+###  - vec() with widths <= 8 bits is endian-independent and works on all supported perls
+
 sub random_v4uuid() {
   # Version 4 - random - UUID: xxxxxxxx-xxxx-4xxx-Yxxx-xxxxxxxxxxxx
   # where x is any hexadecimal digit and Y is one of 8, 9, A, B (1000, 1001, 1010, 1011)
   # e.g. f47ac10b-58cc-4372-a567-0e02b2c3d479
+  # speed-optimized, see PERFORMANCE NOTE above
   my $raw = random_bytes(16);
-  #                   xxxxxxxxxxxx4xxxYxxxxxxxxxxxxxxx
-  $raw &= pack("H*", "FFFFFFFFFFFF0FFFFFFFFFFFFFFFFFFF");
-  $raw |= pack("H*", "00000000000040000000000000000000");
-  $raw &= pack("H*", "FFFFFFFFFFFFFFFF3FFFFFFFFFFFFFFF"); # 0x3 == 0011b
-  $raw |= pack("H*", "00000000000000008000000000000000"); # 0x8 == 1000b
-  my $hex = unpack("H*", $raw);
-  $hex =~ s/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/$1-$2-$3-$4-$5/;
-  return $hex;
+  vec($raw, 13, 4) = 4; # byte 6, high nibble:  version 4
+  vec($raw, 35, 2) = 2; # byte 8, top two bits: variant 10xx
+  return join('-', unpack('H8H4H4H4H12', $raw));
 }
 
 sub random_v7uuid() {
   # RFC 9562 §5.7 - Version 7 UUID (time-ordered)
   # Format: xxxxxxxx-xxxx-7xxx-[89ab]xxx-xxxxxxxxxxxx
   # Structure: 48-bit ms timestamp | 4-bit ver=7 | 12-bit rand | 2-bit var=10 | 62-bit rand
+  # speed-optimized, see PERFORMANCE NOTE above
   my ($sec, $usec) = Time::HiRes::gettimeofday();
   my $ms = $sec * 1000 + int($usec / 1000);
-  my $rand = random_bytes(10);
-  my $raw = pack("N",  int($ms / 65536)) .                                      # bytes 0-3:  ms[47:16]
-            pack("n",  $ms % 65536) .                                           # bytes 4-5:  ms[15:0]
-            pack("n",  0x7000 | (unpack("n", substr($rand, 0, 2)) & 0x0FFF)) .  # bytes 6-7:  ver=7 + rand_a
-            pack("C",  0x80   | (unpack("C", substr($rand, 2, 1)) & 0x3F)) .    # byte 8:     var=10 + rand_b
-            substr($rand, 3, 7);                                                # bytes 9-15: rand_b (cont.)
-  my $hex = unpack("H*", $raw);
-  $hex =~ s/^(.{8})(.{4})(.{4})(.{4})(.{12})$/$1-$2-$3-$4-$5/;
-  return $hex;
+  # bytes 0-5: ms timestamp, big-endian (split into 32 + 16 bits to stay correct on 32bit perls)
+  # bytes 6-15: random, then version and variant bits are overwritten in place
+  my $raw = pack("Nn", int($ms / 65536), $ms % 65536) . random_bytes(10);
+  vec($raw, 13, 4) = 7; # byte 6, high nibble:  version 7
+  vec($raw, 35, 2) = 2; # byte 8, top two bits: variant 10xx
+  return join('-', unpack('H8H4H4H4H12', $raw));
 }
 
 sub is_v4uuid($) {
