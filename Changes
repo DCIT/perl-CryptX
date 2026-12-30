@@ -3,6 +3,7 @@ Changes for CryptX
 0.094   2026-12-??
         - fix #127 accept ECC hash key components with omitted leading zeros
         - improved speed: random_bytes, random_string, random_string_from, random_v4uuid, random_v7uuid
+        - fix stack alignment issue on 32bit gcc/mingw builds
 
 0.093   2026-12-19
         - bundled libtomcrypt update branch:develop (commit:9cbe7dba 2026-12-16)
