@@ -43,6 +43,10 @@ else {
       # - XS code (w/o LTC_NO_GCM_PCLMUL): LTC_GCM_PCLMUL gets defined, which #undefs LTC_GCM_TABLES >> gcm_state is ~600 bytes
       # - later XS code allocates the small struct, but library functions wrote to the 64KB table >> massive heap overflow
     }
+    elsif ($^O eq 'MSWin32' && $Config{ptrsize} == 4) {
+      # 32-bit Windows gcc/mingw threads may have a misaligned stack for SSE
+      $mycflags .= " -mstackrealign"; # flag is supported by gcc 5.x or newer
+    }
   }
 
   #FIX: this is particularly useful for Debian https://github.com/DCIT/perl-CryptX/pull/39
