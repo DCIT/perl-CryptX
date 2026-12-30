@@ -1,48 +1,17 @@
 name: 07-vmactions
 
-#### https://github.com/vmactions
-# https://github.com/vmactions/freebsd-vm
-# https://github.com/vmactions/haiku-vm
-# https://github.com/vmactions/netbsd-vm
-# https://github.com/vmactions/openbsd-vm
-# https://github.com/vmactions/solaris-vm
-
-#### https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations
-
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['*']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-#  freebsd-x86_64:
-#    runs-on: ubuntu-latest
-#    steps:
-#      - uses: actions/checkout@v6
-#      - uses: vmactions/freebsd-vm@v1
-#        with:
-#          release: "14.4"
-#          arch: "x86_64"
-#          usesh: true
-#          sync: scp
-#          copyback: false
-#          run: |
-#            uname -a
-#            pkg update
-#            pkg install -y git gmake gcc perl5 p5-App-cpanminus p5-Math-BigInt p5-JSON
-#            perl -V
-#            gcc -v
-#            cpanm -n --installdeps .
-#            env AUTHOR_MODE=0 perl Makefile.PL
-#            make -j4
-#            env AUTHOR_MODE=0 prove -b t
-
   freebsd:
     runs-on: ubuntu-latest
     strategy:
@@ -55,9 +24,11 @@ jobs:
           - "14.4"
           - "15.1"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start VM
-        uses: vmactions/freebsd-vm@v1
+        uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45  # v1.6.2
         with:
           release: "${{matrix.relver}}"
           arch: "${{matrix.hwarch}}"
@@ -84,10 +55,7 @@ jobs:
           set -eu
           pkg update
           pkg install -y curl perl5 p5-App-cpanminus p5-Math-BigInt p5-JSON
-          curl -L https://cpanmin.us/ -o cpanm
-          chmod +x cpanm
-          ./cpanm -n --installdeps .
-          ./cpanm -n JSON
+          cpanm --mirror https://cpan.metacpan.org --mirror-only -n --installdeps .
           perl -V
       - name: Build
         shell: freebsd {0}
@@ -101,29 +69,6 @@ jobs:
           set -eu
           env AUTHOR_MODE=0 prove -j2 -b t
 
-#  netbsd-x86_64:
-#    runs-on: ubuntu-latest
-#    steps:
-#      - uses: actions/checkout@v6
-#      - uses: vmactions/netbsd-vm@v1
-#        with:
-#          release: "10.1"
-#          arch: "x86_64"
-#          usesh: true
-#          sync: scp
-#          copyback: false
-#          run: |
-#            uname -a
-#            pkg_add pkgin
-#            pkgin -y update
-#            pkgin -y install curl perl p5-App-cpanminus p5-Math-BigInt p5-JSON
-#            perl -V
-#            egcc -v || gcc -v || cc -v || echo unknown-cc
-#            cpanm -n --installdeps .
-#            env AUTHOR_MODE=0 perl Makefile.PL
-#            make -j2
-#            env AUTHOR_MODE=0 prove -b t
-
   netbsd:
     runs-on: ubuntu-latest
     strategy:
@@ -133,11 +78,13 @@ jobs:
           - "arm64"
           - "x86_64"
         relver:
-          - 10.1
+          - "10.1"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Start VM
-        uses: vmactions/netbsd-vm@v1
+        uses: vmactions/netbsd-vm@21339cf88be0feed8dbf0021713e38f0af80efb0  # v1.5.5
         with:
           release: "${{matrix.relver}}"
           arch: "${{matrix.hwarch}}"
@@ -162,10 +109,7 @@ jobs:
         run: |
           set -eu
           pkg_add curl perl p5-App-cpanminus p5-Math-BigInt p5-JSON
-          curl -L https://cpanmin.us/ -o cpanm
-          chmod +x cpanm
-          ./cpanm -n --installdeps .
-          ./cpanm -n JSON
+          cpanm --mirror https://cpan.metacpan.org --mirror-only -n --installdeps .
           perl -V
       - name: Build
         shell: netbsd {0}
@@ -179,29 +123,6 @@ jobs:
           set -eu
           env AUTHOR_MODE=0 prove -j2 -b t
 
-#  openbsd-x86_64:
-#    runs-on: ubuntu-latest
-#    steps:
-#      - uses: actions/checkout@v6
-#      - uses: vmactions/openbsd-vm@v1
-#        with:
-#          release: "7.7"
-#          arch: "x86_64"
-#          usesh: true
-#          sync: scp
-#          copyback: false
-#          run: |
-#            uname -a
-#            pkg_add curl p5-JSON
-#            perl -V
-#            egcc -v || gcc -v || cc -v || echo unknown-cc
-#            curl -L https://cpanmin.us/ -o cpanm
-#            chmod +x cpanm
-#            ./cpanm -n --installdeps .
-#            env AUTHOR_MODE=0 perl Makefile.PL
-#            make -j4
-#            env AUTHOR_MODE=0 prove -b t
-
   openbsd:
     runs-on: ubuntu-latest
     strategy:
@@ -211,13 +132,22 @@ jobs:
           - "arm64"
           - "x86_64"
         relver:
-          - 7.4
-          - 7.6
-          - 7.8
+          - "7.4"
+          - "7.6"
+          - "7.8"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Copy a verified standalone cpanm into VMs without a packaged client.
+      - &prepare-cpanm
+        name: Prepare cpanm for the VM
+        run: |
+          curl -fsSL --retry 3 https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/App-cpanminus-1.7049.tar.gz -o "$RUNNER_TEMP/cpanm.tar.gz"
+          echo "b9ffb88e62a06aa91bd7d5a28ef6bdbb942608aea90e3969aa29b33640035214  $RUNNER_TEMP/cpanm.tar.gz" | sha256sum --check
+          tar -xOzf "$RUNNER_TEMP/cpanm.tar.gz" App-cpanminus-1.7049/bin/cpanm > cpanm
       - name: Start VM
-        uses: vmactions/openbsd-vm@v1
+        uses: vmactions/openbsd-vm@e134fcc94e49365caeaf8934e490b79381d4b1b4  # v1.5.0
         with:
           release: "${{matrix.relver}}"
           arch: "${{matrix.hwarch}}"
@@ -245,10 +175,8 @@ jobs:
           echo "https://ftp.eu.openbsd.org/pub/OpenBSD" > /etc/installurl
           pkg_add -u
           pkg_add curl
-          curl -L https://cpanmin.us/ -o cpanm
-          chmod +x cpanm
-          ./cpanm -n --installdeps .
-          ./cpanm -n JSON
+          perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n --installdeps .
+          perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n JSON
           perl -V
       - name: Build
         shell: openbsd {0}
@@ -265,24 +193,24 @@ jobs:
   haiku-x86_64:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: vmactions/haiku-vm@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - *prepare-cpanm
+      - uses: vmactions/haiku-vm@d39ca573dff1e0dbc1cb8661548e668469c8e347  # v1.1.7
         with:
           usesh: true
           sync: scp
           copyback: false
           run: |
+            set -eu
             uname -a
             pkgman refresh
             pkgman install -y git make gcc perl
             perl -V
             gcc -v
-            if ! command -v cpanm >/dev/null 2>&1; then
-              curl -L https://cpanmin.us | perl - App::cpanminus
-              export PATH="$HOME/perl5/bin:$PATH"
-            fi
-            cpanm -n --installdeps .
-            cpanm JSON
+            perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n --installdeps .
+            perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n JSON
             env AUTHOR_MODE=0 perl Makefile.PL
             make -j4
             env AUTHOR_MODE=0 prove -b t
@@ -290,8 +218,11 @@ jobs:
   solaris-x86_64:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: vmactions/solaris-vm@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - *prepare-cpanm
+      - uses: vmactions/solaris-vm@0789af046d9216799cc19b0e364ca8a2271ed532  # v1.4.3
         with:
           release: "11.4-gcc"
           arch: "x86_64"
@@ -299,6 +230,7 @@ jobs:
           sync: scp
           copyback: false
           run: |
+            set -eu
             uname -a
 
             pkg refresh
@@ -311,12 +243,8 @@ jobs:
             perl -V
             gcc -v
 
-            if ! command -v cpanm >/dev/null 2>&1; then
-              curl -L https://cpanmin.us | perl - App::cpanminus
-              export PATH="$HOME/perl5/bin:$PATH"
-            fi
-            cpanm -n --installdeps .
-            cpanm JSON
+            perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n --installdeps .
+            perl cpanm --mirror https://cpan.metacpan.org --mirror-only -n JSON
 
             env AUTHOR_MODE=0 perl Makefile.PL
             gmake -j4

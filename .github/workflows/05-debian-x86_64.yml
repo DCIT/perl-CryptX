@@ -2,10 +2,10 @@ name: 05-debian-x86_64
 
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['*']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   debian-current:
+    env:
+      DEBIAN_IMAGE: debian
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -21,46 +23,30 @@ jobs:
           - forky
           - trixie
           - bookworm
-    container:
-      image: debian:${{ matrix.codename }}
-    steps:
-      - name: Show OS release
-        run: cat /etc/os-release || cat /etc/debian_version || echo unknown-release
-      - name: Install dependencies
+    steps: &debian-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Older Debian images cannot run the JavaScript checkout action.
+      - name: Build and test on Debian
         run: |
+          docker run --rm -i -e AUTHOR_MODE=0 -e DEBIAN_FRONTEND=noninteractive \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            "${{ env.DEBIAN_IMAGE }}:${{ matrix.codename }}" sh -eu <<'SH'
+          cat /etc/os-release || cat /etc/debian_version
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
-            ca-certificates \
-            gcc \
-            git \
-            libc6-dev \
-            libcrypt-dev \
-            libmath-bigint-perl \
-            libjson-perl \
-            make \
-            perl
-      - name: Checkout code using git
-        run: |
-          git clone --single-branch --branch $(echo ${GITHUB_REF#refs/heads/}) https://github.com/${{ github.repository }}.git
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Run build
-        run: |
-          cd $(basename ${{ github.repository }})
+          apt-get install -y --no-install-recommends \
+            ca-certificates gcc libc6-dev libcrypt-dev libmath-bigint-perl libjson-perl make perl
+          perl -V
+          gcc -v
           perl Makefile.PL
           make -j4
-        env:
-          AUTHOR_MODE: 0
-      - name: Run tests
-        run: |
-          cd $(basename ${{ github.repository }})
-          prove -j 4 -b t
-        env:
-          AUTHOR_MODE: 0
+          prove -j4 -b t
+          SH
 
   debian-eol:
+    env:
+      DEBIAN_IMAGE: debian/eol
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -71,40 +57,4 @@ jobs:
           - stretch
           - jessie
           - wheezy
-    container:
-      image: debian/eol:${{ matrix.codename }}
-    steps:
-      - name: Show OS release
-        run: cat /etc/os-release || cat /etc/debian_version || echo unknown-release
-      - name: Install dependencies
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --force-yes --no-install-recommends \
-            ca-certificates \
-            gcc \
-            git \
-            libc6-dev \
-            libmath-bigint-perl \
-            libjson-perl \
-            make \
-            perl
-      - name: Checkout code using git
-        run: |
-          git clone --single-branch --branch $(echo ${GITHUB_REF#refs/heads/}) https://github.com/${{ github.repository }}.git
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Run build
-        run: |
-          cd $(basename ${{ github.repository }})
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 0
-      - name: Run tests
-        run: |
-          cd $(basename ${{ github.repository }})
-          prove -j 4 -b t
-        env:
-          AUTHOR_MODE: 0
+    steps: *debian-steps

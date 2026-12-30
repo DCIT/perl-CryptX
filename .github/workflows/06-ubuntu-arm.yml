@@ -2,10 +2,10 @@ name: 06-ubuntu-arm
 
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['*']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,34 +13,24 @@ concurrency:
 
 jobs:
   ubuntu-arm:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ ubuntu-24.04-arm ]
+    runs-on: ubuntu-24.04-arm
+    env:
+      AUTHOR_MODE: '1'
     steps:
-      - uses: actions/checkout@v4
-      - name: install dependencies
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y git make gcc perl cpanminus libmath-bigint-perl libjson-perl
-      - name: Checkout code using git
-        run: |
-          git clone --single-branch --branch $(echo ${GITHUB_REF#refs/heads/}) https://github.com/${{ github.repository }}.git
+          sudo apt-get install -y make gcc perl libmath-bigint-perl libjson-perl
       - name: perl -V
         run: perl -V
       - name: gcc -v
         run: gcc -v
       - name: Run build
         run: |
-          cd $(basename ${{ github.repository }})
-          cpanm -n --installdeps .
           perl Makefile.PL
           make -j4
-        env:
-          AUTHOR_MODE: 1
       - name: Run tests
-        run: |
-          cd $(basename ${{ github.repository }})
-          prove -b t
-        env:
-          AUTHOR_MODE: 1
+        run: prove -b t

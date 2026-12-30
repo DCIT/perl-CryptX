@@ -2,15 +2,18 @@ name: 02-linux-x86_64
 
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['*']
   pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
+env:
+  AUTHOR_MODE: '1'
 
 jobs:
   linux-gcc14:
@@ -25,25 +28,22 @@ jobs:
           - '5.42'
     container:
       image: perl:${{ matrix.perl-version }}-${{ matrix.codename }}
-    steps:
-      - uses: actions/checkout@v4
+    steps: &linux-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: perl -V
         run: perl -V
       - name: gcc -v
         run: gcc -v
       - name: Install dependencies
-        run: |
-          cpanm -n --installdeps .
+        run: cpanm -n --installdeps .
       - name: Run build
         run: |
           perl Makefile.PL
           make -j4
-        env:
-          AUTHOR_MODE: 1
       - name: Run tests
         run: prove -b t
-        env:
-          AUTHOR_MODE: 1
 
   linux-gcc12:
     runs-on: ubuntu-latest
@@ -59,25 +59,7 @@ jobs:
           - '5.42'
     container:
       image: perl:${{ matrix.perl-version }}-${{ matrix.codename }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Install dependencies
-        run: |
-          cpanm -n --installdeps .
-      - name: Run build
-        run: |
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 1
-      - name: Run tests
-        run: prove -b t
-        env:
-          AUTHOR_MODE: 1
+    steps: *linux-steps
 
   linux-gcc10:
     runs-on: ubuntu-latest
@@ -96,25 +78,7 @@ jobs:
           - '5.42'
     container:
       image: perl:${{ matrix.perl-version }}-${{ matrix.codename }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Install dependencies
-        run: |
-          cpanm -n --installdeps .
-      - name: Run build
-        run: |
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 1
-      - name: Run tests
-        run: prove -b t
-        env:
-          AUTHOR_MODE: 1
+    steps: *linux-steps
 
   linux-gcc8:
     runs-on: ubuntu-latest
@@ -143,22 +107,4 @@ jobs:
           - '5.40'
     container:
       image: perl:${{ matrix.perl-version }}-${{ matrix.codename }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Install dependencies
-        run: |
-          cpanm -n --installdeps .
-      - name: Run build
-        run: |
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 1
-      - name: Run tests
-        run: prove -b t
-        env:
-          AUTHOR_MODE: 1
+    steps: *linux-steps

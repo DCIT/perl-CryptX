@@ -2,10 +2,10 @@ name: 03-linux-i386
 
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['*']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -22,27 +22,20 @@ jobs:
         codename:
           - bullseye
           - bookworm
-    container:
-      image: i386/perl:5.40-${{ matrix.codename }}
     steps:
-      - name: Checkout code using git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Run checkout on the host. The JavaScript action requires a 64-bit runtime.
+      - name: Build and test on i386
         run: |
-          git clone --single-branch --branch $(echo ${GITHUB_REF#refs/heads/}) https://github.com/${{ github.repository }}.git
-      - name: perl -V
-        run: perl -V
-      - name: gcc -v
-        run: gcc -v
-      - name: Run build
-        run: |
-          cd $(basename ${{ github.repository }})
+          docker run --rm -i --platform linux/386 -e AUTHOR_MODE=1 \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            "i386/perl:5.40-${{ matrix.codename }}" sh -eu <<'SH'
+          perl -V
+          gcc -v
           cpanm -n --installdeps .
           perl Makefile.PL
           make -j4
-        env:
-          AUTHOR_MODE: 1
-      - name: Run tests
-        run: |
-          cd $(basename ${{ github.repository }})
           prove -b t
-        env:
-          AUTHOR_MODE: 1
+          SH

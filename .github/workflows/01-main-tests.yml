@@ -2,11 +2,11 @@ name: 01-main
 
 on:
   push:
-    branches:
-      - '*'
-    tags-ignore:
-      - '*'
+    branches: ['**']
   pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -14,74 +14,152 @@ concurrency:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
-    container:
-      image: perl:latest
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        perl: ['5.6.2', '5.8.9', '5.10.1', '5.32', '5.38', '5.44']
+    env:
+      # Mode 2 runs the author tests and the selected Wycheproof files.
+      AUTHOR_MODE: ${{ matrix.perl == '5.44' && '2' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Perl
+        uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2  # v1.44.6
+        with:
+          perl-version: ${{ matrix.perl }}
       - name: perl -V
         run: perl -V
       - name: gcc -v
         run: gcc -v
+      - name: Install legacy dependencies
+        if: matrix.perl == '5.6.2' || matrix.perl == '5.8.9'
+        run: bash .github/scripts/install-legacy-deps.sh
+      # 5.10.1 already includes the prerequisites and its MakeMaker predates MYMETA.
       - name: Install dependencies
-        run: |
-          cpanm -n --installdeps .
+        if: matrix.perl != '5.6.2' && matrix.perl != '5.8.9' && matrix.perl != '5.10.1'
+        run: cpanm -n --installdeps .
+      - name: Check test dependencies
+        run: perl -MTest::More -MTime::HiRes -MMath::BigInt -MJSON -e 1
       - name: Run build
         run: |
           perl Makefile.PL
           make -j4
-        env:
-          AUTHOR_MODE: 1
+      - name: Check out a subset of Wycheproof test vectors
+        if: env.AUTHOR_MODE == '2'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: C2SP/wycheproof
+          ref: cb2308fa39a7451e03405ef4796d62dc9924d82d
+          path: t/wycheproof-repo
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /testvectors_v1/aes_ccm_test.json
+            /testvectors_v1/aes_gcm_test.json
+            /testvectors_v1/aes_siv_cmac_test.json
+            /testvectors_v1/chacha20_poly1305_test.json
+            /testvectors_v1/xchacha20_poly1305_test.json
+            /testvectors_v1/hkdf_*_test.json
+            /testvectors_v1/hmac_*_test.json
+            /testvectors_v1/ed25519_test.json
+            /testvectors_v1/x25519_test.json
+            /testvectors_v1/ecdsa_secp256r1_sha256_test.json
+            /testvectors_v1/rsa_signature_2048_sha256_test.json
+            /testvectors_v1/json_web_key_test.json
       - name: Run tests
-        run: prove -j4 -b t
-        env:
-          AUTHOR_MODE: 1
-
-  mac:
-    runs-on: macOS-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Set up Perl
-        run: brew install perl
-      - name: perl -V
-        run: perl -V
-      - name: Install Dependencies
-        run: curl --silent -L https://cpanmin.us | perl - --notest --installdeps .
-      - name: Run build
         run: |
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 0
-      - name: Run tests
-        run: prove -j4 -b t
-        env:
-          AUTHOR_MODE: 0
+          if [ "$AUTHOR_MODE" = 2 ]; then
+            # The pinned revision has 26 matching files. Guard against a missing or full checkout.
+            shopt -s nullglob
+            vectors=(t/wycheproof-repo/testvectors_v1/*_test.json)
+            if [ "${#vectors[@]}" -ne 26 ]; then
+              echo "::error::Expected 26 Wycheproof files, got ${#vectors[@]}"
+              exit 1
+            fi
+          fi
+          prove -j4 -b t
 
   windows:
+    name: windows (${{ matrix.perl }} / ${{ matrix.bits }}-bit)
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        perl: ['5.24', '5.32', '5.38', '5.42']
+        bits: [64]
+        # The setup action only provides x64 portable builds from 5.14 onward.
+        # Archive URLs and SHA-256 digests come from https://strawberryperl.com/releases.json
+        include:
+          - perl: '5.8.9'
+            bits: 32
+            url: https://strawberryperl.com/download/5.8.9/strawberry-perl-5.8.9.5.zip
+            sha256: 2d90fd55448e236d6060e31d2cab9d5a097e7013df1c257eee677e93b7a01ad1
+          - perl: '5.10.1'
+            bits: 32
+            url: https://strawberryperl.com/download/5.10.1.5/strawberry-perl-5.10.1.5.zip
+            sha256: 4529a81f5f47db6b73419f8136f43b3f2911dd2989da82537957b39e5ff49dd1
+          - perl: '5.12.0'
+            bits: 64
+            url: https://strawberryperl.com/download/5.12.0.0/strawberry-perl-5.12.0.0-64bit.zip
+            sha256: d12714dec1550c0ed1589f1e5d7afd36a4c2cd31ae7998e34829207b79652370
+          # Keep the 5.14 build independent of its outdated CPAN client.
+          - perl: '5.14.4'
+            bits: 64
+            url: https://strawberryperl.com/download/5.14.4.1/strawberry-perl-5.14.4.1-64bit-portable.zip
+            sha256: f1843fcd272534aa842ba77a84fcc4db1bddccf1ede704fbe6936087fb2fc7d2
+          - perl: '5.32.1'
+            bits: 32
+            url: https://strawberryperl.com/download/5.32.1.1/strawberry-perl-no64-5.32.1.1-32bit-portable.zip
+            sha256: 1d82f0b6e64ca937b41073d87fb3309e901e62c8c1edf9b0cc4c8469c6064965
+          - perl: '5.38.2'
+            bits: 32
+            ivbits: 64
+            url: https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_5382_32bit/strawberry-perl-5.38.2.1-32bit-portable.zip
+            sha256: c09a06d1e10e81a70b5f251938303b425680dad829ff738501ce96de99c640d9
+    env:
+      AUTHOR_MODE: '0'
     steps:
       - name: Set git to use LF
         run: |
           git config --global core.autocrlf false
           git config --global core.eol lf
-      - uses: actions/checkout@v4
-      - name: Set up Perl
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Strawberry Perl
+        if: ${{ !matrix.url }}
+        uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2  # v1.44.6
+        with:
+          distribution: strawberry
+          perl-version: ${{ matrix.perl }}
+      - name: Set up archived Strawberry Perl
+        if: matrix.url
+        run: ./.github/scripts/setup-strawberry.ps1 -Url '${{ matrix.url }}' -Sha256 '${{ matrix.sha256 }}'
+      - name: Check Perl version and architecture
         run: |
-          choco install strawberryperl
-          echo "C:\strawberry\c\bin;C:\strawberry\perl\site\bin;C:\strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: perl -V
-        run: perl -V
-      - name: Install Dependencies
-        run: |
-          cpanm --installdeps .
+          perl -V
+          $version, $ptr, $iv = (perl -MConfig -e 'print join q( ), @Config{qw(version ptrsize ivsize)}') -split ' '
+          $expected = '${{ matrix.perl }}'
+          if ($version -ne $expected -and $version -notlike "$expected.*") {
+            throw "Expected Perl $expected, got $version"
+          }
+          if (8 * $ptr -ne ${{ matrix.bits }} -or 8 * $iv -ne ${{ matrix.ivbits || matrix.bits }}) {
+            throw "Unexpected Perl $version (ptrsize=$ptr, ivsize=$iv)"
+          }
+      - name: Check test dependencies
+        run: perl -MTest::More -MTime::HiRes -MMath::BigInt -MJSON -e 1
+      - name: Configure
+        run: perl Makefile.PL
       - name: Run build
         run: |
-          perl Makefile.PL
-          make -j4
-        env:
-          AUTHOR_MODE: 0
+          $make = perl -MConfig -e 'print $Config{make}'
+          if ($make -eq 'gmake') {
+            & $make -j4
+          } else {
+            & $make
+          }
       - name: Run tests
         run: prove -j4 -b t
-        env:
-          AUTHOR_MODE: 0
