@@ -35,8 +35,10 @@ jobs:
             "${{ env.DEBIAN_IMAGE }}:${{ matrix.codename }}" sh -eu <<'SH'
           cat /etc/os-release || cat /etc/debian_version
           apt-get update -qq
-          apt-get install -y --no-install-recommends \
-            ca-certificates gcc libc6-dev libcrypt-dev libmath-bigint-perl libjson-perl make perl
+          PKGS="ca-certificates gcc libc6-dev libmath-bigint-perl libjson-perl make perl"
+          # libcrypt-dev (crypt.h) is a separate package only since bullseye.
+          if apt-cache show libcrypt-dev >/dev/null 2>&1; then PKGS="$PKGS libcrypt-dev"; fi
+          apt-get install -y --no-install-recommends $PKGS
           perl -V
           gcc -v
           perl Makefile.PL
